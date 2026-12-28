@@ -1,0 +1,21 @@
+{
+  "first": {
+    "device_id": "<DECIMAL_DEVICE_ID>",
+    "name": "Living room",
+    "model": "00000000",
+    "protocol": 3,
+    "token_candidates": {
+      "0": {
+        "token": "<128_HEX_CHARACTERS>",
+        "key": "<64_HEX_CHARACTERS>"
+      }
+    }
+  },
+  "second": {
+    "device_id": "<ANOTHER_DECIMAL_DEVICE_ID>",
+    "name": "Bedroom",
+    "model": "00000000",
+    "protocol": 3,
+    "token_candidates": {}
+  }
+}

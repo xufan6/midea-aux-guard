@@ -1,0 +1,44 @@
+# Local appliance data and OTA identities
+*.private.*
+*.json
+wifi*.yaml
+wifi*.yml
+!/examples/devices.example.json
+!/examples/wifi.example.yaml
+*.wifi.txt
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+.env
+.env.*
+secrets.yml
+secrets.yaml
+*.bundle
+
+# ESP-IDF and local release output
+/build*/
+/managed_components/
+/sdkconfig
+/sdkconfig.old
+/dependencies.lock
+*.bin
+*.elf
+*.map
+*.zip
+*.log
+
+# Local Python and editor files
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.vscode/
+.idea/
+.DS_Store
+
+# Generated browser bundle
+/main/enroll.html
+/main/join.html

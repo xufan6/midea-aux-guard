@@ -1,0 +1,4 @@
+midea-local==15.5.0
+pyserial==3.5
+certifi
+PyYAML>=6,<7

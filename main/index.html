@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Midea Aux Guard</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#172e32;--dim:#516769;--accent:#08685b;--line:#dce5e3}
+body{margin:0;background:#f5f8f7;color:var(--ink);font:16px/1.55 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:680px;margin:auto;padding:clamp(16px,5vw,38px) 18px 42px}
+header,.row{display:flex;align-items:center;gap:12px;justify-content:space-between}
+header{margin-bottom:28px}
+h1,h2,p{margin:0}h1{font-size:clamp(18px,5vw,21px)}h2{font-size:16px;margin:24px 0 10px}
+a,button{color:var(--accent);font:inherit;font-weight:600}
+button{background:transparent;border:0;cursor:pointer;padding:8px 0}
+button:disabled{opacity:.6;cursor:wait}
+section,.group{padding:4px 18px;border:1px solid var(--line);border-radius:16px;background:white}
+.row{min-height:52px;padding:12px 0;overflow-wrap:anywhere}
+.row>span:last-child{max-width:56%;text-align:right}
+.row+.row{border-top:1px solid var(--line)}
+small,.hint,.row>span:first-child{color:var(--dim);font-size:14px}
+small{display:block;font-weight:400}
+#summary{gap:12px;flex-wrap:wrap;background:#103f3b;color:white;display:flex;justify-content:space-between;padding:22px;border-radius:17px}
+#summary strong{display:block;font-size:clamp(24px,6vw,34px);line-height:1.35;font-weight:550}
+#summary span{font-size:14px;color:#cae3dc}
+#help,#setup,#notes{margin-top:14px}#setup{padding:12px 16px;background:#fff2db;color:#70441a;border-radius:12px}
+#help{padding:14px 16px;background:#e7f1ee;border-radius:12px}summary{font-weight:600;cursor:pointer}
+#help p{margin-top:8px}#units .row>span:last-child{flex-shrink:0}
+#message{margin-top:16px;overflow-wrap:anywhere;color:#975119}
+.ok{color:var(--accent)}.pending{color:#975119}
+footer{margin-top:24px;text-align:center;font-size:13px;color:var(--dim)}
+[hidden]{display:none!important}
+</style>
+<main>
+  <header><h1>Midea Aux Guard</h1><button id="refresh" hidden>Refresh</button></header>
+  <div id="live" hidden>
+    <div id="summary">
+      <div><span>ACs online</span><strong id="online"></strong></div>
+      <div><span>Chip temperature</span><strong id="temp"></strong></div>
+    </div>
+    <p id="setup" hidden>Setup in progress. Automatic control is paused. Return to the original setup tab to finish. Only saved settings appear here.</p>
+    <h2>Saved air conditioners</h2><section id="units"></section>
+    <p class="hint" id="notes"></p>
+    <h2>Controller</h2><section id="board"></section>
+    <details id="help">
+      <summary>Wi-Fi, updates and reset</summary>
+      <p>To add a network or AC, hold BOOT for <b>3–5 seconds</b> while the board is running, then release. This keeps your settings.</p>
+      <p>Join the open AuxSetup hotspot. If setup does not open, go to <a href="http://192.168.4.1/" rel="noreferrer">192.168.4.1</a> while connected to that hotspot.</p>
+      <p>To recover your OTA update code, connect by USB and run <code>python board.py ota-code</code> in a private terminal.</p>
+      <p>To erase all saved Wi-Fi networks, ACs and the OTA code, hold BOOT for <b>at least 10 seconds</b> and release. The board restarts with setup open. Do not press RST while holding BOOT.</p>
+    </details>
+    <footer id="version"></footer>
+  </div>
+  <p role="status" id="message">Connecting to the controller…</p>
+</main>
+<script>
+const el = id => document.getElementById(id);
+const message = value => { el('message').textContent = value; };
+function row(parent, name, value, style='') {
+  const div = document.createElement('div');
+  div.className = 'row';
+  const label = document.createElement('span');
+  label.textContent = name;
+  const text = document.createElement('span');
+  text.textContent = value;
+  text.className = style;
+  div.append(label, text);
+  el(parent).append(div);
+}
+function label(text){
+  try{return decodeURIComponent(text||'').trim();}catch{return '';}
+}
+let timerId,loading=false;
+async function refresh() {
+  if(loading||document.hidden)return;
+  clearTimeout(timerId);
+  loading=true;
+  let delay=30000;
+  el('refresh').disabled = true;
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),6000);
+  try {
+    const response = await fetch('/status', {cache:'no-store',signal:controller.signal});
+    if (!response.ok) throw Error();
+    const state = Object.fromEntries((await response.text()).trim().split(/\s+/).map(field => field.split('=')));
+    if (!state.version) throw Error();
+    if(Number(state.uptime_s)<30)delay=5000;
+    message('');
+    el('live').hidden = false;
+    el('refresh').hidden = false;
+    el('online').textContent = state.online + ' / ' + state.devices;
+    el('temp').textContent = isFinite(Number(state.chip_temp_c)) ? state.chip_temp_c + ' °C' : 'Unavailable';
+    el('units').replaceChildren();
+    const inSetup=Number(state.setup_step)>0;
+    el('setup').hidden=!inSetup;
+    const notes=[];
+    const labels = {online:'Online',offline:'Offline',pending:'Missing credentials'};
+    const units=Array.from({length:Number(state.devices)},(_,index)=>{
+      const key='ac'+(index+1);
+      const [model,suffix,status]=state[key].split(',');
+      const parts=[label(state[key+'_room']),label(state[key+'_name'])].filter(Boolean);
+      const name=[...new Set(parts)].join(' · ')||model;
+      return {name,suffix,status,unnamed:!parts.length};
+    });
+    for(const unit of units){
+      const ambiguous=unit.unnamed||units.some(other=>other!==unit&&other.name===unit.name);
+      row('units',unit.name+(ambiguous?' · '+unit.suffix:''),labels[unit.status],unit.status==='online'?'ok':'pending');
+    }
+    if(units.some(unit=>unit.unnamed))notes.push('To sync device names, reopen setup and sign in to Meiju.');
+    if (state.devices === '0') row('units','No ACs saved',inSetup?'Setup in progress':'Open setup');
+    if (!inSetup && state.devices==='0') notes.push('Hold BOOT for 3–5 seconds, release and join AuxSetup.');
+    if (!inSetup && Object.values(state).some(v=>v.endsWith(',offline')))
+      notes.push('Offline ACs are retried automatically when reachable on this Wi-Fi.');
+    if (Object.values(state).some(v=>v.endsWith(',pending')))
+      notes.push('For missing credentials, reopen setup and sign in to the Meiju account linked to the AC.');
+    el('notes').textContent=notes.join(' ');
+    el('notes').hidden=!notes.length;
+    el('board').replaceChildren();
+    row('board','Saved Wi-Fi networks',state.wifi);
+    row('board','OTA updates',state.ota==='1'?'Configured':'Not configured');
+    row('board','Credential storage','Plaintext in flash');
+    const mins = Math.floor(Number(state.uptime_s)/60);
+    row('board','Uptime', mins < 1 ? state.uptime_s+' s' : (mins>=60?Math.floor(mins/60)+' h ':'')+mins%60+' min');
+    row('board','Wi-Fi signal',isFinite(Number(state.wifi_rssi_dbm)) ? state.wifi_rssi_dbm+' dBm' : 'Unavailable');
+    row('board','CPU range',state.cpu_min_mhz+'–'+state.cpu_max_mhz+' MHz');
+    row('board','Auto light sleep',state.auto_light_sleep==='1' ? 'Enabled' : 'Disabled');
+    row('board','Free internal heap', Math.round(Number(state.heap_internal_free_bytes)/1024)+' KiB');
+    row('board','AC status polling',state.poll_s+' s');
+    row('board','Confirmed aux heat shutoffs since boot',state.aux_off);
+    el('version').textContent = 'Firmware v'+state.version+' · '+state.ip;
+  } catch {
+    el('live').hidden = true;
+    el('refresh').hidden = false;
+    message('Could not read status. Check the network and refresh.');
+  } finally {
+    clearTimeout(timer);
+    el('refresh').disabled = loading = false;
+    if(!document.hidden)timerId=setTimeout(refresh,delay);
+  }
+}
+el('refresh').onclick = refresh;
+document.addEventListener('visibilitychange',()=>{
+  clearTimeout(timerId);
+  if(!document.hidden)refresh();
+});
+refresh();
+
+</script></html>

@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Connect your ACs · Midea Aux Guard</title>
+<style>/* setup styles */</style>
+<header id="step">MIDEA AUX GUARD · 2 / 3</header>
+<h1 id="title">Sign in to Meiju</h1>
+<p id="message" class="feedback" role="status">Checking the controller…</p>
+<div id="auth" hidden>
+<fieldset id="fields">
+  <label for="account">Meiju account</label>
+  <input id="account" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="account-help message">
+  <small id="account-help">Usually the phone number under <span lang="zh-CN">我的 → 设置 → 绑定手机</span></small>
+  <label class="field" for="pw">Meiju login password</label>
+  <input id="pw" type="password" autocomplete="off" aria-describedby="password-help message">
+  <small id="password-help">Use the password set under <span lang="zh-CN">我的 → 设置 → 设置登录密码</span>. SMS codes are not supported.</small>
+  <button id="login">Sign in and list ACs</button>
+  <small>This independent controller uses local HTTP. Sign in only on trusted Wi-Fi. It does not store your Meiju account or password.</small>
+  <details><summary>How sign-in works</summary><p>Your browser processes the password. Account details, sign-in data and AC credentials travel over local HTTP. The controller contacts Meiju over HTTPS during setup.</p></details>
+</fieldset>
+</div>
+<div id="choose" hidden><fieldset id="pick">
+  <p>Select ACs by room and device name.</p>
+  <div id="choices"></div>
+  <output id="chosen-count"></output>
+  <button id="test">Read AC status</button>
+  <small>The check is read-only. Unchecked ACs already on the board are kept.</small>
+</fieldset></div>
+<div id="review" hidden>
+  <section id="readings"></section>
+  <p id="review-summary"></p>
+  <p class="hint" id="offline-note" hidden>Offline ACs can be saved. The controller retries automatically.</p>
+  <p class="hint" id="missing-note" hidden>Missing credentials can be added later. Existing credentials are kept.</p>
+  <span id="clock" role="timer"></span>
+  <button id="save">Save and restart</button>
+  <small>Wi-Fi passwords and AC credentials are stored in plaintext on the board.</small>
+  <button class="secondary" id="back">Change selection</button>
+</div>
+<button hidden id="cancel">Cancel setup</button>
+<section hidden id="done">
+  <div hidden id="update">
+    <label for="otaCode">OTA update code</label>
+    <small>Save this code privately. Anyone on your network with the code can update this board.</small>
+    <textarea id="otaCode" rows="5" readonly autocomplete="off" spellcheck="false" autocapitalize="none"></textarea>
+    <button id="copyCode">Copy code</button>
+    <small id="copyResult" role="status"></small>
+    <button class="secondary" id="skipCode">Skip for now</button>
+  </div>
+  <small id="recover" hidden>Lost the code? Connect by USB and run <code>python board.py ota-code</code>.</small>
+  <p id="result" role="status"></p>
+  <p id="reconnect" class="hint"></p>
+  <a id="dashboard" href="/" hidden>View controller status</a>
+</section>
+<script>
+/* setup helpers */
+/* browser bundle */
+</script></html>
