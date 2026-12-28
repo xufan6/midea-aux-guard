@@ -42,3 +42,8 @@ __pycache__/
 # Generated browser bundle
 /main/enroll.html
 /main/join.html
+
+# Release packaging and browser tests
+/dist/
+/_site/
+/node_modules/

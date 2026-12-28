@@ -1,6 +1,6 @@
 # Midea Aux Guard · 空调辅热管家
 
-[English](README.md) · [首次配网](#首次配网) · [重新配网与重置](#重新配网与重置) · [无线升级](#无线升级) · [从源码刷机](#从源码刷机)
+[English](README.md) · [首次刷机](#首次刷机) · [首次配网](#首次配网) · [重新配网与重置](#重新配网与重置) · [无线升级](#无线升级) · [从源码刷机](#从源码刷机)
 
 **照常用遥控器或美居开制热，ESP32-S3 自动关掉电辅热。** 部分美的挂机开制热时默认启用辅热，调温后还可能再次开启。板子会持续检查，日常控制只走局域网，无需改装空调、加装红外模块或安装 Home Assistant。
 
@@ -11,9 +11,17 @@
 - ESP32-S3 SuperMini（4 MB 闪存）和支持美的 V3 局域网协议的空调。仅在部分机型上实测过，请先[确认控制效果](#确认辅热已关闭)。
 - 板子与空调连接同一个允许设备互访的 2.4 GHz Wi-Fi。登录美居需要互联网。最多保存 8 台空调和 8 组网络，IP 变化后自动重连。
 
+## 首次刷机
+
+**空白 ESP32-S3 SuperMini（4 MB）**　用电脑 Chrome 或 Edge 打开[网页刷机](https://xufan6.github.io/midea-aux-guard/)。用 USB 数据线连接板子，关闭串口监视器，点 **Connect board**，选择 S3 串口，确认 **Install Midea Aux Guard**。重启后按下方步骤[首次配网](#首次配网)。
+
+**已配网的板子请用[无线升级](#无线升级)保留配置。** 网页刷机和写入完整镜像都会清除 Wi-Fi、空调凭据和升级码。
+
+手动刷机可从 [Releases](https://github.com/xufan6/midea-aux-guard/releases/latest) 下载 `-factory.bin` 结尾的完整镜像，用 esptool 写入 `0x0`。找不到串口时，按住 BOOT，短按 RST，松开 BOOT 后重新连接。网页刷机只写入固件，Wi-Fi 和美居信息均在板子的本地页面填写。
+
 ## 首次配网
 
-已刷好固件的板子只需手机或电脑浏览器。空白板请先[从源码刷机](#从源码刷机)。
+已刷好固件的板子只需手机或电脑浏览器。
 
 > 设置热点免密，配网页使用 HTTP。请在可信环境操作，或选择 [USB 配置](#usb-配置)。
 
@@ -58,10 +66,10 @@
 
 ## 无线升级
 
-电脑和板子接入同一局域网。在仓库根目录运行以下命令，将路径换成实际的应用镜像。按提示粘贴 `AG1-` 开头的升级码，输入时不回显。
+从[同一版本的 Release](https://github.com/xufan6/midea-aux-guard/releases/latest) 下载 `-ota.bin` 结尾的应用镜像和 **Source code (zip)**。解压源码，把 OTA 文件放在 `board.py` 旁。电脑与板子接入同一局域网，用实际文件名运行以下命令，按提示输入 `AG1-` 开头的升级码，输入时不回显。
 
 ```sh
-python3 board.py ota build/midea_aux_guard.bin
+python3 board.py ota midea-aux-guard-s3-v0.3.0-ota.bin
 ```
 
 CLI 自动发现板子，核对 HTTPS 证书指纹后上传。重启后用 `python3 board.py lan-status` 检查版本、分区和在线状态。若广播受限，可在命令末尾加 `--host BOARD_IP`。
@@ -83,6 +91,8 @@ CLI 自动发现板子，核对 HTTPS 证书指纹后上传。重启后用 `pyth
 状态页和 `/status` 免登录，显示房间名、设备名、ID 尾号和运行状态，不显示密码、密钥或升级码。请勿映射到公网。
 
 ## 从源码刷机
+
+推送到 `main` 或提交 PR 时，GitHub Actions 自动测试和编译。推送与 `CMakeLists.txt` 中项目版本一致的标签（如 `v0.3.0`）后，会发布完整镜像、OTA 镜像和 `SHA256SUMS`，并更新网页刷机页面。将这三个附件放在同一目录，运行 `shasum -a 256 -c SHA256SUMS` 可校验两个镜像。
 
 在仓库根目录用 Python 3.12 或更新版本生成内嵌网页。修改网页后重新运行最后一条命令。
 

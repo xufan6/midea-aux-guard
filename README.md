@@ -1,6 +1,6 @@
 # Midea Aux Guard
 
-[简体中文](README.zh-CN.md) · [Quick start](#quick-start) · [Reset](#setup-and-reset) · [OTA updates](#ota-updates) · [Build from source](#build-from-source)
+[简体中文](README.zh-CN.md) · [Install](#first-install) · [Quick start](#quick-start) · [Reset](#setup-and-reset) · [OTA updates](#ota-updates) · [Build from source](#build-from-source)
 
 **Midea Aux Guard turns off auxiliary electric heat when you start heating with the remote or Meiju app.** Some Midea units enable it again after a temperature change. The ESP32-S3 checks for that too. Daily control runs on your LAN without AC modifications, an IR transmitter or Home Assistant.
 
@@ -11,9 +11,17 @@ The electric heater in the [Midea KFR-35GW/WCBD3@](https://assets.midea.com/Imag
 - An ESP32-S3 SuperMini with 4 MB flash and an AC supporting the Midea V3 LAN protocol. Only a few models have been tested. [Check the result](#check-the-result) on yours.
 - A shared 2.4 GHz Wi-Fi network that allows local device access. Meiju sign-in requires internet. The board remembers up to eight ACs and eight networks and reconnects after IP changes.
 
+## First install
+
+**Blank ESP32-S3 SuperMini (4 MB)** — Open the [USB installer](https://xufan6.github.io/midea-aux-guard/) in desktop Chrome or Edge. Connect a USB data cable, close any serial monitor, click **Connect board**, select the S3 port and confirm **Install Midea Aux Guard**. After restart, continue with [Quick start](#quick-start).
+
+**Already configured?** Use [OTA](#ota-updates) to keep your settings. Both the web installer and the factory image erase saved Wi-Fi, AC credentials and the update code.
+
+For manual flashing, download the `-factory.bin` file from [Releases](https://github.com/xufan6/midea-aux-guard/releases/latest) and write it at `0x0` with esptool. If the port is missing, hold BOOT, tap RST, release BOOT and reconnect. The installer only writes firmware. Enter Wi-Fi and Meiju details on the board's local pages.
+
 ## Quick start
 
-Use a phone or computer browser. For a blank board, [flash the firmware first](#build-from-source).
+Use a phone or computer browser after installing the firmware.
 
 > Setup uses an open hotspot and HTTP. Choose a trusted network or use [USB setup](#usb-setup).
 
@@ -58,10 +66,10 @@ Press BOOT only after startup. Release it to apply the action. Keep it released 
 
 ## OTA updates
 
-Join the same LAN. From the repository root, run this command with your application image. Paste the `AG1-` code at the hidden prompt.
+Download the `-ota.bin` application image and **Source code (zip)** from the same [release](https://github.com/xufan6/midea-aux-guard/releases/latest). Extract the source and place the OTA file beside `board.py`. Connect the computer to the board's LAN. Run the command below with the downloaded filename, then paste the `AG1-` code at the hidden prompt.
 
 ```sh
-python3 board.py ota build/midea_aux_guard.bin
+python3 board.py ota midea-aux-guard-s3-v0.3.0-ota.bin
 ```
 
 The CLI discovers the board and checks its HTTPS certificate fingerprint before uploading. After restart, run `python3 board.py lan-status` to check version, slot and connectivity. If broadcasts are blocked, append `--host BOARD_IP`.
@@ -83,6 +91,8 @@ During setup the raw Meiju password stays in the browser. The board forwards sig
 The dashboard and `/status` need no login. They show names, ID suffixes and live status, and omit passwords, keys and update codes. Keep them off the public internet.
 
 ## Build from source
+
+GitHub Actions tests and builds pushes to `main` and pull requests. A version tag matching the project version in `CMakeLists.txt` (for example, `v0.3.0`) publishes both images and `SHA256SUMS` to Releases and updates the USB installer. To check both downloads, put the three files in one directory and run `shasum -a 256 -c SHA256SUMS`.
 
 Use Python 3.12+ in the repository root. Repeat the last command after editing the web pages.
 
