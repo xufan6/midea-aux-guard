@@ -1,6 +1,6 @@
 # Midea Aux Guard · 空调辅热管家
 
-[English](README.md) · [首次刷机](#首次刷机) · [首次配网](#首次配网) · [重新配网与重置](#重新配网与重置) · [无线升级](#无线升级) · [从源码刷机](#从源码刷机)
+[English](README.md) · [首次刷机](#首次刷机) · [首次配网](#首次配网) · [重新配网与重置](#重新配网与重置) · [固件升级](#固件升级) · [从源码刷机](#从源码刷机)
 
 **照常用遥控器或美居开制热，ESP32-S3 自动关掉电辅热。** 部分美的挂机开制热时默认启用辅热，调温后还可能再次开启。板子会持续检查，日常控制只走局域网，无需改装空调、加装红外模块或安装 Home Assistant。
 
@@ -13,11 +13,11 @@
 
 ## 首次刷机
 
-**空白 ESP32-S3 SuperMini（4 MB）**　用电脑 Chrome 或 Edge 打开[网页刷机](https://xufan6.github.io/midea-aux-guard/)。用 USB 数据线连接板子，关闭串口监视器，点 **Connect board**，选择 S3 串口，确认 **Install Midea Aux Guard**。重启后按下方步骤[首次配网](#首次配网)。
+**首次安装会清除 Wi-Fi、空调凭据和升级码。** 已配网的板子请用[固件升级](#固件升级)。
 
-**已配网的板子请用[无线升级](#无线升级)保留配置。** 网页刷机和写入完整镜像都会清除 Wi-Fi、空调凭据和升级码。
+用 USB 数据线连接空白 S3，关闭串口监视器。在电脑 Chrome 或 Edge 打开[网页刷机](https://xufan6.github.io/midea-aux-guard/)，展开 **First installation · erases settings**，点 **Install and erase settings**，选择 S3 串口并确认。重启后按下方步骤[首次配网](#首次配网)。
 
-手动刷机可从 [Releases](https://github.com/xufan6/midea-aux-guard/releases/latest) 下载 `-factory.bin` 结尾的完整镜像，用 esptool 写入 `0x0`。找不到串口时，按住 BOOT，短按 RST，松开 BOOT 后重新连接。网页刷机只写入固件，Wi-Fi 和美居信息均在板子的本地页面填写。
+手动刷机可从 [Releases](https://github.com/xufan6/midea-aux-guard/releases/latest) 下载 `-factory.bin` 完整镜像，用 esptool 写入 `0x0`。首次安装时若找不到串口，按住 BOOT，短按 RST，松开 BOOT 后重新连接。
 
 ## 首次配网
 
@@ -30,7 +30,7 @@
 3. **切回家庭 Wi-Fi**　记下板子地址。系统弹窗中点 **Continue**，普通浏览器保留标签页。切回后若未自动跳转，打开刚才的地址。
 4. **登录美居**　账号通常是美居 App **我的 → 设置 → 绑定手机** 中的手机号。请使用同一页 **设置登录密码** 中设定的密码。点 **Sign in and list ACs**。
 5. **选择空调**　按房间和设备名勾选，点 **Read AC status**，在两分钟内点 **Save and restart**。离线设备也可以保存。
-6. **保存升级码**　点 **Copy code**，存入密码管理器后点 **Continue**。也可选 **Skip for now**，以后[用 USB 找回](#无线升级)。
+6. **保存升级码**　点 **Copy code**，存入密码管理器后点 **Continue**。也可选 **Skip for now**，以后[用 USB 找回](#固件升级)。
 
 配网时自动控制暂停，重启后恢复。热点关闭后 10 分钟内需进入确认页，超时可[重新配网](#重新配网与重置)。
 
@@ -64,15 +64,34 @@
 | 添加 Wi-Fi 或空调 | 按住 BOOT **3–5 秒**后松开 | 保留配置，重新开启热点。新选的 Wi-Fi 优先，其他网络备用 |
 | 清空配置 | 按住 BOOT **至少 10 秒**后松开 | 清除 Wi-Fi、空调资料和升级码，保留固件，重新进入[首次配网](#首次配网) |
 
-## 无线升级
+## 固件升级
 
-从[同一版本的 Release](https://github.com/xufan6/midea-aux-guard/releases/latest) 下载 `-ota.bin` 结尾的应用镜像和 **Source code (zip)**。解压源码，把 OTA 文件放在 `board.py` 旁。电脑与板子接入同一局域网，用实际文件名运行以下命令，按提示输入 `AG1-` 开头的升级码，输入时不回显。
+以下方法都把应用写到备用分区，保留 Wi-Fi、空调资料和原升级码。升级期间请保持供电。板子检查镜像完整性和项目名，无法验证发布者身份，请只用可信来源的固件。
+
+### 板载状态页
+
+1. 从 [Releases](https://github.com/xufan6/midea-aux-guard/releases/latest) 下载 **`-ota.bin`** 结尾的应用镜像。
+2. 手机或电脑接入同一局域网，打开 `http://BOARD_IP/`，展开 **Update firmware**。
+3. 选择文件，粘贴 `AG1-` 开头的升级码，点 **Update and restart**。
+
+**仅在可信局域网内使用 HTTP。** 监听或篡改连接的人可能截获可重复使用的上传令牌或替换固件。状态读取免登录，写入需要授权。请勿将接口映射到公网。
+
+### 电脑 USB 网页升级
+
+用 USB 数据线连接正常运行的 S3，关闭串口监视器。用电脑 Chrome 或 Edge 打开[网页升级](https://xufan6.github.io/midea-aux-guard/)，点 **Update and keep settings**，选择 S3 串口，核对版本后确认。页面自动下载并校验应用镜像，再通过 USB 传输。有 USB 物理访问权限即可升级，无需输入升级码或按 BOOT。
+
+两个页面都要等到 **Verified after restart**。即使版本相同，活动分区也应在 `ota_0` 和 `ota_1` 之间切换。若连接中断，先检查板子当前地址和状态，再决定是否重试。
+
+### HTTPS 命令行
+
+电脑接入同一局域网，使用 Release 应用镜像和源码包中的 `board.py`。把文件名换成实际下载的文件名。按提示输入升级码，输入时不回显。CLI 核对证书指纹后上传。
 
 ```sh
-python3 board.py ota midea-aux-guard-s3-v0.3.0-ota.bin
+python3 board.py ota midea-aux-guard-s3-v0.3.1-ota.bin
+python3 board.py lan-status
 ```
 
-CLI 自动发现板子，核对 HTTPS 证书指纹后上传。重启后用 `python3 board.py lan-status` 检查版本、分区和在线状态。若广播受限，可在命令末尾加 `--host BOARD_IP`。
+重启后核对版本和活动分区。若广播受限，可在命令末尾加 `--host BOARD_IP`。
 
 **找回升级码**　用 USB 连接板子，关闭串口监视器，在装有 pyserial 的 [Python 环境](#从源码刷机)中运行 `python board.py ota-code`。终端会显示完整升级码，请勿录屏。重新配网和升级会保留原码，清空配置后旧码失效。
 
@@ -92,7 +111,7 @@ CLI 自动发现板子，核对 HTTPS 证书指纹后上传。重启后用 `pyth
 
 ## 从源码刷机
 
-推送到 `main` 或提交 PR 时，GitHub Actions 自动测试和编译。推送与 `CMakeLists.txt` 中项目版本一致的标签（如 `v0.3.0`）后，会发布完整镜像、OTA 镜像和 `SHA256SUMS`，并更新网页刷机页面。将这三个附件放在同一目录，运行 `shasum -a 256 -c SHA256SUMS` 可校验两个镜像。
+推送到 `main` 或提交 PR 时，GitHub Actions 自动测试和编译。推送与 `CMakeLists.txt` 中项目版本一致的标签（如 `v0.3.1`）后，会发布完整镜像、OTA 镜像和 `SHA256SUMS`，并更新网页刷机页面。将这三个附件放在同一目录，运行 `shasum -a 256 -c SHA256SUMS` 可校验两个镜像。
 
 在仓库根目录用 Python 3.12 或更新版本生成内嵌网页。修改网页后重新运行最后一条命令。
 
@@ -135,7 +154,7 @@ idf.py -p PORT flash
 <summary>开发与测试</summary>
 
 - 安装 C++17 编译器后，运行 `python -m unittest discover -s tests -v`。
-- 生成网页并安装 Playwright 和 Chromium 后，运行 `node tests/setup_browser.cjs`。
+- 生成网页并安装 Playwright 和 Chromium 后，运行 `node tests/setup_browser.cjs`。依次运行 `idf.py build merge-bin` 和 `python tools/package_release.py` 后，可用 `node tests/update_browser.cjs` 测试升级流程。
 
 </details>
 

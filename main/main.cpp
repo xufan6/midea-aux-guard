@@ -21,6 +21,8 @@
 #include "driver/usb_serial_jtag.h"
 #include "driver/usb_serial_jtag_vfs.h"
 #include "esp_app_desc.h"
+#include "esp_app_format.h"
+#include "esp_image_format.h"
 #include "esp_event.h"
 #include "esp_https_server.h"
 #include "esp_log.h"
@@ -56,6 +58,7 @@ constexpr char ota_answer[] = "MIDEA-AUX-OTA/1";
 std::vector<Appliance> appliances;
 std::vector<Wifi> networks;
 OtaIdentity ota;
+#include "update.inc"
 EventGroupHandle_t wifi_events;
 esp_netif_t *setup_ap = nullptr;
 RTC_NOINIT_ATTR uint32_t portal_request;
@@ -203,15 +206,22 @@ std::string status_text(const std::vector<Appliance> &configured, size_t wifi_co
     inet_ntop(AF_INET, &address, ip, sizeof(ip));
     esp_pm_config_t power{};
     esp_pm_get_configuration(&power);
-    char result[320];
+    char result[420];
+    const auto *app = esp_app_get_description();
+    const auto id = [](const uint8_t *bytes) {
+        char out[17];
+        for (size_t i = 0; i < 8; ++i) snprintf(out + i * 2, 3, "%02x", bytes[i]);
+        return std::string(out);
+    };
     snprintf(result, sizeof(result),
            "version=%s slot=%s devices=%u pairs=%u wifi=%u ip=%s ota=%d online=%u aux_off=%u last_device=%04u "
-           "cpu_max_mhz=%d cpu_min_mhz=%d auto_light_sleep=%d poll_s=%d nvs=plain",
+           "cpu_max_mhz=%d cpu_min_mhz=%d auto_light_sleep=%d poll_s=%d nvs=plain usb_ota=%d build=%s board=%s",
            esp_app_get_description()->version, esp_ota_get_running_partition()->label,
            unsigned(configured.size()), pairs, unsigned(wifi_count), ip,
            ota_available, controller_stats.online.load(), controller_stats.aux_off.load(),
            controller_stats.last_device_suffix.load(), power.max_freq_mhz, power.min_freq_mhz,
-           power.light_sleep_enable, status_poll_seconds);
+           power.light_sleep_enable, status_poll_seconds, int(update_ready.load()),
+           id(app->app_elf_sha256).c_str(), id(ota.fingerprint.data()).c_str());
     return result;
 }
 
@@ -303,6 +313,16 @@ void restart_controller(bool reset) {
 
 void command(const std::string &line) {
     std::lock_guard<std::mutex> lock(setup_lock);
+    if (line.rfind("FW_", 0) == 0) {
+        usb_update(line);
+        fflush(stdout);
+        return;
+    }
+    if (update.slot) {
+        puts("MIDEA_ERROR busy");
+        fflush(stdout);
+        return;
+    }
     if (line == "CANCEL") {
         cancel_trial();
         puts("MIDEA_OK cancelled");
@@ -420,8 +440,9 @@ void usb_console(void *) {
         {
             std::lock_guard<std::mutex> lock(setup_lock);
             const auto now = esp_timer_get_time();
-            if (button.sample(gpio_get_level(boot_pin) == 0, now / 1000)) restart_controller(true);
-            if (button.take_setup()) {
+            if (update.slot && now >= update.deadline) update.cancel();
+            if (!update.slot && button.sample(gpio_get_level(boot_pin) == 0, now / 1000)) restart_controller(true);
+            if (!update.slot && button.take_setup()) {
                 portal_request=open_setup;
                 esp_restart();
             }
@@ -496,8 +517,9 @@ void wifi_connect(void *) {
 }
 
 bool authorized(httpd_req_t *request) {
+    if (!ota.valid()) return false;
     char authorization[80];
-    const std::string expected = "Bearer " + ota.bearer();
+    const std::string expected = "Bearer " + OtaIdentity::hex_string(ota.token);
     unsigned difference = 0;
     if (httpd_req_get_hdr_value_str(request, "Authorization", authorization, sizeof(authorization)) != ESP_OK ||
         std::strlen(authorization) != expected.size()) {
@@ -508,6 +530,7 @@ bool authorized(httpd_req_t *request) {
 }
 
 esp_err_t unauthorized(httpd_req_t *request) {
+    // Let the server drain any unread body before closing the connection.
     httpd_resp_set_status(request, "401 Unauthorized");
     return httpd_resp_sendstr(request, "Unauthorized");
 }
@@ -568,7 +591,7 @@ esp_err_t local_status(httpd_req_t *request) {
 #include "portal.inc"
 
 esp_err_t web_home(httpd_req_t *request) {
-    extern const char html[] asm("_binary_index_html_start");
+    extern const char html[] asm("_binary_status_html_start");
     httpd_resp_set_type(request, "text/html; charset=utf-8");
     httpd_resp_set_hdr(request, "Cache-Control", "no-store");
     const bool hotspot=from_hotspot(request);
@@ -589,13 +612,15 @@ esp_err_t web_home(httpd_req_t *request) {
     return httpd_resp_sendstr(request, html);
 }
 
+esp_err_t receive_update(httpd_req_t *request);
+
 httpd_handle_t start_web() {
     httpd_handle_t server = nullptr;
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.max_open_sockets = 3;
     config.recv_wait_timeout = 4;
     config.lru_purge_enable = true;
-    config.stack_size = setup_ap ? 20480 : 6144;
+    config.stack_size = setup_ap ? 20480 : 10240;
     config.max_uri_handlers = setup_ap ? 18 : 4;
     if (httpd_start(&server, &config) != ESP_OK) return nullptr;
     auto add = [&](const char *uri, httpd_method_t method, esp_err_t (*handle)(httpd_req_t *)) {
@@ -606,6 +631,14 @@ httpd_handle_t start_web() {
         return httpd_register_uri_handler(server, &handler) == ESP_OK;
     };
     bool ok=add("/", HTTP_GET, web_home) && add("/status", HTTP_GET, local_status);
+    if (!setup_ap && ota.valid()) {
+        ok = ok && add("/firmware", HTTP_POST, [](httpd_req_t *request) {
+            char pin[65]{};
+            if (httpd_req_get_hdr_value_str(request, "X-Guard-Pin", pin, sizeof(pin)) != ESP_OK ||
+                OtaIdentity::hex_string(ota.fingerprint) != pin) return unauthorized(request);
+            return receive_update(request);
+        });
+    }
     if (setup_ap) {
         ok=ok && add("/setup",HTTP_GET,web_home)
               && add("/networks",HTTP_GET,available_networks)
@@ -624,34 +657,32 @@ httpd_handle_t start_web() {
 
 esp_err_t receive_update(httpd_req_t *request) {
     if (!authorized(request)) return unauthorized(request);
-    const auto *partition = esp_ota_get_next_update_partition(nullptr);
-    if (!partition || request->content_len < 256 || request->content_len > partition->size)
-        return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Invalid application image size");
-
-    esp_ota_handle_t handle;
-    if (esp_ota_begin(partition, request->content_len, &handle) != ESP_OK)
-        return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Cannot open OTA slot");
+    std::unique_lock<std::mutex> guard(setup_lock, std::try_to_lock);
+    auto reject = [request](const char *status, const char *reason) {
+        httpd_resp_set_status(request, status);
+        return httpd_resp_sendstr(request, reason);
+    };
+    if (!guard || !update_ready || update.slot) return reject("409 Conflict", "Update unavailable");
+    if (!update.start(request->content_len)) return reject("400 Bad Request", "Invalid application size");
 
     auto buffer = std::make_unique<uint8_t[]>(4096);
-    size_t left = request->content_len;
-    while (left) {
-        const int count = httpd_req_recv(request, reinterpret_cast<char *>(buffer.get()), std::min<size_t>(4096, left));
-        if (count <= 0 || esp_ota_write(handle, buffer.get(), count) != ESP_OK) {
-            esp_ota_abort(handle);
-            return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Incomplete OTA image");
+    while (update.written < update.expected) {
+        size_t size = std::min<size_t>(4096, update.expected - update.written);
+        size_t received = 0;
+        while (received < size) {
+            int count = httpd_req_recv(request, reinterpret_cast<char *>(buffer.get() + received), size - received);
+            if (count <= 0 || esp_timer_get_time() > update.deadline) {
+                update.cancel();
+                return reject("400 Bad Request", "Incomplete application");
+            }
+            received += count;
         }
-        left -= count;
+        if (!update.append(buffer.get(), size)) {
+            update.cancel();
+            return reject("400 Bad Request", "Invalid application");
+        }
     }
-    if (esp_ota_end(handle) != ESP_OK)
-        return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Image verification failed");
-    // Verify the project name before selecting the next boot slot.
-    esp_app_desc_t candidate{};
-    if (esp_ota_get_partition_description(partition, &candidate) != ESP_OK ||
-        std::strncmp(candidate.project_name, esp_app_get_description()->project_name,
-                     sizeof(candidate.project_name)) != 0)
-        return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Unexpected firmware project");
-    if (esp_ota_set_boot_partition(partition) != ESP_OK)
-        return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Cannot select OTA slot");
+    if (!update.finish()) return reject("400 Bad Request", "Image verification failed");
     httpd_resp_sendstr(request, "Update verified; rebooting");
     vTaskDelay(pdMS_TO_TICKS(250));
     esp_restart();
@@ -819,4 +850,5 @@ extern "C" void app_main() {
         }
         ESP_ERROR_CHECK(esp_ota_mark_app_valid_cancel_rollback());
     }
+    update_ready = !setup_ap && !networks.empty() && !appliances.empty() && ota.valid();
 }

@@ -27,11 +27,11 @@ struct OtaIdentity {
         return "AG1-" + result;
     }
 
-    std::string bearer() const {
+    static std::string hex_string(const std::array<uint8_t, 32> &bytes) {
         constexpr char hex[] = "0123456789abcdef";
         std::string value;
         value.reserve(64);
-        for (uint8_t b : token) {
+        for (uint8_t b : bytes) {
             value += hex[b >> 4];
             value += hex[b & 15];
         }

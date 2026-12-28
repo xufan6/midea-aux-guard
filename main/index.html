@@ -23,16 +23,24 @@ small{display:block;font-weight:400}
 #summary{gap:12px;flex-wrap:wrap;background:#103f3b;color:white;display:flex;justify-content:space-between;padding:22px;border-radius:17px}
 #summary strong{display:block;font-size:clamp(24px,6vw,34px);line-height:1.35;font-weight:550}
 #summary span{font-size:14px;color:#cae3dc}
-#help,#setup,#notes{margin-top:14px}#setup{padding:12px 16px;background:#fff2db;color:#70441a;border-radius:12px}
+#upgrade,#help,#setup,#notes{margin-top:14px}#setup{padding:12px 16px;background:#fff2db;color:#70441a;border-radius:12px}
 #help{padding:14px 16px;background:#e7f1ee;border-radius:12px}summary{font-weight:600;cursor:pointer}
 #help p{margin-top:8px}#units .row>span:last-child{flex-shrink:0}
-#message{margin-top:16px;overflow-wrap:anywhere;color:#975119}
+#message:not(:empty){margin-bottom:16px;overflow-wrap:anywhere;color:#975119}
 .ok{color:var(--accent)}.pending{color:#975119}
 footer{margin-top:24px;text-align:center;font-size:13px;color:var(--dim)}
+#upgrade{padding:16px 18px;border-radius:16px;background:white;border:1px solid var(--line)}
+#upgrade label{display:block;font-weight:600;margin:12px 0 4px}
+#upgrade input{box-sizing:border-box;width:100%;min-width:0;padding:10px;font:inherit;border:1px solid #a6bcba;border-radius:9px}
+#upgrade input[type=file]{font-size:14px}
+#install{margin-top:14px;padding:11px 16px;border-radius:10px;color:white;background:var(--accent)}
+#upgrade p{margin-top:10px;overflow-wrap:anywhere}
+#result{font-weight:600}
 [hidden]{display:none!important}
 </style>
 <main>
   <header><h1>Midea Aux Guard</h1><button id="refresh" hidden>Refresh</button></header>
+  <p role="status" id="message">Connecting to the controller…</p>
   <div id="live" hidden>
     <div id="summary">
       <div><span>ACs online</span><strong id="online"></strong></div>
@@ -42,6 +50,17 @@ footer{margin-top:24px;text-align:center;font-size:13px;color:var(--dim)}
     <h2>Saved air conditioners</h2><section id="units"></section>
     <p class="hint" id="notes"></p>
     <h2>Controller</h2><section id="board"></section>
+    <details id="upgrade" hidden>
+      <summary>Update firmware</summary>
+      <p class="hint">Choose the Release application image. Wi-Fi, ACs and the update code stay on the board.</p>
+      <p class="pending">Use only on a trusted LAN. HTTP exposes the upload token and firmware to anyone monitoring the connection.</p>
+      <label for="firmware">Application file · -ota.bin</label>
+      <input id="firmware" type="file" accept=".bin">
+      <label for="code">OTA update code</label>
+      <input id="code" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="AG1-…">
+      <button type="button" id="install">Update and restart</button>
+      <p role="status" id="result"></p>
+    </details>
     <details id="help">
       <summary>Wi-Fi, updates and reset</summary>
       <p>To add a network or AC, hold BOOT for <b>3–5 seconds</b> while the board is running, then release. This keeps your settings.</p>
@@ -51,7 +70,6 @@ footer{margin-top:24px;text-align:center;font-size:13px;color:var(--dim)}
     </details>
     <footer id="version"></footer>
   </div>
-  <p role="status" id="message">Connecting to the controller…</p>
 </main>
 <script>
 const el = id => document.getElementById(id);
@@ -70,20 +88,98 @@ function row(parent, name, value, style='') {
 function label(text){
   try{return decodeURIComponent(text||'').trim();}catch{return '';}
 }
+/* update helpers */
 let timerId,loading=false;
+let updating = false;
+function credentials(code, board) {
+  const invalid = 'Check the full AG1- update code for this board.';
+  if (!/^AG1-[\w-]{86}$/.test(code)) throw Error(invalid);
+  const encoded = code.slice(4).replace(/-/g, '+').replace(/_/g, '/') + '==';
+  const raw = atob(encoded);
+  if (btoa(raw) !== encoded) throw Error(invalid);
+  const bytes = Uint8Array.from(raw, c => c.charCodeAt(0));
+  const pin = hex(bytes.subarray(0, 32));
+  if (!pin.startsWith(board)) throw Error(invalid);
+  return {'X-Guard-Pin': pin, Authorization: 'Bearer ' + hex(bytes.subarray(32))};
+}
+
+async function readStatus() {
+  const control = new AbortController();
+  const timeout = setTimeout(() => control.abort(), 5000);
+  try {
+    const response = await fetch('/status', {cache:'no-store', redirect:'error', signal: control.signal});
+    if (!response.ok) throw Error();
+    const state = parseStatus(await response.text());
+    if (!state.version) throw Error();
+    return state;
+  } finally { clearTimeout(timeout); }
+}
+
+el('install').onclick = async () => {
+  if (updating) return;
+  updating = true;
+  clearTimeout(timerId);
+  const show = value => { el('result').textContent = value; };
+  const file = el('firmware').files[0];
+  const controls = [el('firmware'), el('code'), el('install'), el('refresh')];
+  controls.forEach(control => control.disabled = true);
+  try {
+    if (!file || !file.name.endsWith('-ota.bin') || file.size > 0x1e0000)
+      throw Error('Choose the application file ending in -ota.bin from Releases.');
+    const image = application(new Uint8Array(await file.arrayBuffer()));
+    show('Checking the board…');
+    const before = await readStatus().catch(() => null);
+    if (!before || !canUpdate(before)) throw Error('Board not ready. Refresh and try again.');
+    const headers = credentials(el('code').value.trim(), before.board);
+    el('code').value = '';
+    show('Uploading v' + image.version + ' to the other slot. Keep power connected.');
+    const control = new AbortController();
+    const timer = setTimeout(() => control.abort(), 120000);
+    let response;
+    try {
+      response = await fetch('/firmware', {method:'POST', body:file, signal:control.signal,
+        cache:'no-store', redirect:'error', credentials:'omit',
+        headers:{...headers, 'Content-Type':'application/octet-stream'}});
+    } catch {
+      // A disconnect can happen just after the board accepts the image.
+      show('Connection lost. Checking whether the board restarted…');
+    } finally { clearTimeout(timer); }
+    if (response && !response.ok) {
+      if (response.status === 401) throw Error('Update code rejected. Check the code for this board.');
+      if (response.status === 409) throw Error('Board busy. Try again when the current update finishes.');
+      throw Error('The board rejected the image. Check the -ota.bin download.');
+    }
+    if (response) show('Waiting for restart and verification…');
+    const deadline = Date.now() + 90000;
+    while (Date.now() < deadline) {
+      await sleep(2000);
+      const current = await readStatus().catch(() => null);
+      if (current && verified(before, current, image)) {
+        show(verifiedText(current));
+        el('firmware').value = '';
+        return;
+      }
+    }
+    throw Error('Restart not verified. Check the board address, version and active slot before retrying.');
+  } catch (error) {
+    show(error.message || 'Update not verified. Check board status.');
+  } finally {
+    el('code').value = '';
+    updating = false;
+    controls.forEach(control => control.disabled = false);
+    refresh();
+  }
+};
+
 async function refresh() {
-  if(loading||document.hidden)return;
+  if(loading||updating||document.hidden)return;
   clearTimeout(timerId);
   loading=true;
   let delay=30000;
   el('refresh').disabled = true;
-  const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),6000);
   try {
-    const response = await fetch('/status', {cache:'no-store',signal:controller.signal});
-    if (!response.ok) throw Error();
-    const state = Object.fromEntries((await response.text()).trim().split(/\s+/).map(field => field.split('=')));
-    if (!state.version) throw Error();
+    const state = await readStatus();
+    if (updating) return;
     if(Number(state.uptime_s)<30)delay=5000;
     message('');
     el('live').hidden = false;
@@ -93,6 +189,7 @@ async function refresh() {
     el('units').replaceChildren();
     const inSetup=Number(state.setup_step)>0;
     el('setup').hidden=!inSetup;
+    el('upgrade').hidden = inSetup || !canUpdate(state);
     const notes=[];
     const labels = {online:'Online',offline:'Offline',pending:'Missing credentials'};
     const units=Array.from({length:Number(state.devices)},(_,index)=>{
@@ -116,6 +213,7 @@ async function refresh() {
     el('notes').textContent=notes.join(' ');
     el('notes').hidden=!notes.length;
     el('board').replaceChildren();
+    row('board','Firmware','v'+state.version+' · '+state.slot);
     row('board','Saved Wi-Fi networks',state.wifi);
     row('board','OTA updates',state.ota==='1'?'Configured':'Not configured');
     row('board','Credential storage','Plaintext in flash');
@@ -129,12 +227,14 @@ async function refresh() {
     row('board','Confirmed aux heat shutoffs since boot',state.aux_off);
     el('version').textContent = 'Firmware v'+state.version+' · '+state.ip;
   } catch {
-    el('live').hidden = true;
+    if (updating) return;
     el('refresh').hidden = false;
-    message('Could not read status. Check the network and refresh.');
+    message(el('live').hidden ? 'Could not read status. Check the network and refresh.' :
+      'Showing the last known status. Check the connection and refresh.');
   } finally {
-    clearTimeout(timer);
-    el('refresh').disabled = loading = false;
+    loading = false;
+    if (updating) return;
+    el('refresh').disabled = false;
     if(!document.hidden)timerId=setTimeout(refresh,delay);
   }
 }

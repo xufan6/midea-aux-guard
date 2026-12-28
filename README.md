@@ -1,6 +1,6 @@
 # Midea Aux Guard
 
-[简体中文](README.zh-CN.md) · [Install](#first-install) · [Quick start](#quick-start) · [Reset](#setup-and-reset) · [OTA updates](#ota-updates) · [Build from source](#build-from-source)
+[简体中文](README.zh-CN.md) · [Install](#first-install) · [Quick start](#quick-start) · [Reset](#setup-and-reset) · [Firmware updates](#firmware-updates) · [Build from source](#build-from-source)
 
 **Midea Aux Guard turns off auxiliary electric heat when you start heating with the remote or Meiju app.** Some Midea units enable it again after a temperature change. The ESP32-S3 checks for that too. Daily control runs on your LAN without AC modifications, an IR transmitter or Home Assistant.
 
@@ -13,11 +13,11 @@ The electric heater in the [Midea KFR-35GW/WCBD3@](https://assets.midea.com/Imag
 
 ## First install
 
-**Blank ESP32-S3 SuperMini (4 MB)** — Open the [USB installer](https://xufan6.github.io/midea-aux-guard/) in desktop Chrome or Edge. Connect a USB data cable, close any serial monitor, click **Connect board**, select the S3 port and confirm **Install Midea Aux Guard**. After restart, continue with [Quick start](#quick-start).
+**First installation erases Wi-Fi, AC credentials and the update code.** For a configured board, use [Firmware updates](#firmware-updates).
 
-**Already configured?** Use [OTA](#ota-updates) to keep your settings. Both the web installer and the factory image erase saved Wi-Fi, AC credentials and the update code.
+Connect a blank S3 with a USB data cable. Close serial monitors and open the [USB installer](https://xufan6.github.io/midea-aux-guard/) in desktop Chrome or Edge. Expand **First installation · erases settings**, click **Install and erase settings**, select the S3 port and confirm. After restart, follow [Quick start](#quick-start).
 
-For manual flashing, download the `-factory.bin` file from [Releases](https://github.com/xufan6/midea-aux-guard/releases/latest) and write it at `0x0` with esptool. If the port is missing, hold BOOT, tap RST, release BOOT and reconnect. The installer only writes firmware. Enter Wi-Fi and Meiju details on the board's local pages.
+For manual installation, write the [Release](https://github.com/xufan6/midea-aux-guard/releases/latest) `-factory.bin` image at `0x0` with esptool. If the port is missing during first installation, hold BOOT, tap RST, release BOOT and reconnect.
 
 ## Quick start
 
@@ -30,7 +30,7 @@ Use a phone or computer browser after installing the firmware.
 3. **Rejoin home Wi-Fi.** Note the board address first. Tap **Continue** in a system popup or keep the browser tab open. If the page doesn't redirect, open the address you noted.
 4. **Sign in to Meiju.** Use the number under **Me → Settings → Linked phone** and the password from **Set login password** in that menu. Tap **Sign in and list ACs**.
 5. **Select ACs** by room and device name. Tap **Read AC status**, then **Save and restart** within two minutes. Offline ACs can be saved too.
-6. **Save the update code.** Tap **Copy code**, paste it into a password manager and tap **Continue**. You can **Skip for now** and [recover it over USB](#ota-updates).
+6. **Save the update code.** Tap **Copy code**, paste it into a password manager and tap **Continue**. You can **Skip for now** and [recover it over USB](#firmware-updates).
 
 Control pauses during setup and resumes after restart. Reach the review screen within ten minutes of the hotspot closing. If time runs out, [reopen setup](#setup-and-reset).
 
@@ -64,15 +64,34 @@ Press BOOT only after startup. Release it to apply the action. Keep it released 
 | Add Wi-Fi or ACs | Hold BOOT for **3–5 seconds** | Reopens setup and keeps settings. The selected network takes priority. |
 | Clear settings | Hold BOOT for **at least 10 seconds** | Clears networks, ACs and the update code. Keeps firmware and starts [setup](#quick-start). |
 
-## OTA updates
+## Firmware updates
 
-Download the `-ota.bin` application image and **Source code (zip)** from the same [release](https://github.com/xufan6/midea-aux-guard/releases/latest). Extract the source and place the OTA file beside `board.py`. Connect the computer to the board's LAN. Run the command below with the downloaded filename, then paste the `AG1-` code at the hidden prompt.
+Each method writes the application to the inactive slot and keeps Wi-Fi, AC profiles and the original update code. Leave power connected. Use only trusted firmware. The board checks image integrity and the project name, but cannot authenticate the publisher.
+
+### From the board's status page
+
+1. Download the **`-ota.bin`** application from [Releases](https://github.com/xufan6/midea-aux-guard/releases/latest).
+2. On the same LAN, open `http://BOARD_IP/` and expand **Update firmware**.
+3. Select the file, paste the `AG1-` code and click **Update and restart**.
+
+**Use HTTP only on a trusted LAN.** Anyone monitoring or tampering with this connection could capture the reusable upload token or modify the firmware. Status remains public on the LAN. The upload requires authorization. Keep the service off the internet.
+
+### From a computer over USB
+
+Connect the running S3 with a USB data cable and close serial monitors. In desktop Chrome or Edge open the [USB updater](https://xufan6.github.io/midea-aux-guard/), click **Update and keep settings**, select the S3 port and confirm the version. The page downloads and checks the application, then sends it over USB. Physical USB access authorizes the update. No code or BOOT press is needed.
+
+Both pages wait for **Verified after restart**. Even for the same version, verify that the active slot changed between `ota_0` and `ota_1`. If the connection drops, check the board's current address and status before retrying.
+
+### HTTPS CLI
+
+Use the Release application image and `board.py` from the source archive on the same LAN. Substitute your filename. The CLI prompts privately for the code and verifies the certificate fingerprint before upload.
 
 ```sh
-python3 board.py ota midea-aux-guard-s3-v0.3.0-ota.bin
+python3 board.py ota midea-aux-guard-s3-v0.3.1-ota.bin
+python3 board.py lan-status
 ```
 
-The CLI discovers the board and checks its HTTPS certificate fingerprint before uploading. After restart, run `python3 board.py lan-status` to check version, slot and connectivity. If broadcasts are blocked, append `--host BOARD_IP`.
+Check the version and active slot after restart. Append `--host BOARD_IP` if broadcasts are blocked.
 
 **Lost the code?** Connect over USB, close serial monitors and run `python board.py ota-code` in a private terminal with [pyserial installed](#build-from-source). Reconfiguration and updates preserve the code. Clearing settings invalidates it.
 
@@ -92,7 +111,7 @@ The dashboard and `/status` need no login. They show names, ID suffixes and live
 
 ## Build from source
 
-GitHub Actions tests and builds pushes to `main` and pull requests. A version tag matching the project version in `CMakeLists.txt` (for example, `v0.3.0`) publishes both images and `SHA256SUMS` to Releases and updates the USB installer. To check both downloads, put the three files in one directory and run `shasum -a 256 -c SHA256SUMS`.
+GitHub Actions tests and builds pushes to `main` and pull requests. A version tag matching the project version in `CMakeLists.txt` (for example, `v0.3.1`) publishes both images and `SHA256SUMS` to Releases and updates the USB installer. To check both downloads, put the three files in one directory and run `shasum -a 256 -c SHA256SUMS`.
 
 Use Python 3.12+ in the repository root. Repeat the last command after editing the web pages.
 
@@ -135,7 +154,7 @@ Edit private copies of the templates. They contain plaintext credentials. Keep t
 <summary>Development and testing</summary>
 
 - With a C++17 compiler installed, run `python -m unittest discover -s tests -v`.
-- After generating the web pages and installing Playwright and Chromium, run `node tests/setup_browser.cjs`.
+- After generating the web pages and installing Playwright and Chromium, run `node tests/setup_browser.cjs`. After `idf.py build merge-bin` and `python tools/package_release.py`, run `node tests/update_browser.cjs`.
 
 </details>
 

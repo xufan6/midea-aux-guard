@@ -48,6 +48,10 @@ def main():
 
     image = f"{base}-factory.bin"
     shutil.copyfile(dist / image, site / image)
+    shutil.copyfile(dist / f"{base}-ota.bin", site / f"{base}-ota.bin")
+    updater = Path("main/update.js").read_text() + "\n" + Path("web/usb.js").read_text()
+    updater = updater.replace("@TAG@", tag).replace("@SHA256@", hashlib.sha256(ota).hexdigest())
+    (site / f"usb-{tag}.js").write_text(updater)
     manifest = {
         "name": "Midea Aux Guard", "version": version, "new_install_improv_wait_time": 0,
         "builds": [{"chipFamily": "ESP32-S3", "parts": [{"path": image, "offset": 0}]}],

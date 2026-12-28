@@ -48,6 +48,8 @@ jobs:
           tar xzf tools.tgz package/dist/web package/LICENSE
           cp -r package/dist/web _site/esp-web-tools
           cp package/LICENSE _site/esp-web-tools/LICENSE.txt
+      - name: Test LAN and USB updates in Chromium
+        run: node tests/update_browser.cjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: firmware
@@ -81,7 +83,7 @@ jobs:
             --notes 'ESP32-S3 SuperMini · 4 MB flash
 
           - **First install** — Flash the factory image over USB at 0x0. This clears saved settings.
-          - **Update** — Use the OTA image with board.py to keep settings.
+          - **Update** — Use the USB updater, or use the OTA image with the board status page or HTTPS CLI. These keep your settings.
           - **Verification** — Check both downloads against SHA256SUMS.' \
             *-factory.bin *-ota.bin SHA256SUMS
 

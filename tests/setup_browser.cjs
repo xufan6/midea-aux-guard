@@ -155,7 +155,7 @@ async function enrollment(browser, scenario, width) {
                                              headers: { 'Content-Security-Policy': policy } });
         if (url === lan + '/') {
             if (scenario === 'same-suffix' && reads === 2) errors.push('Reused a single suffix twice');
-            return html(reads >= 2 ? 'index.html' : 'enroll.html');
+            return html(reads >= 2 ? 'status.html' : 'enroll.html');
         }
         if (url === lan + '/status' && req.method() === 'GET') {
             if (req.headers()['x-setup']) errors.push('Session sent to status page');
@@ -277,7 +277,7 @@ async function enrollment(browser, scenario, width) {
                 assert((await page.textContent('#units')).includes('客厅'));
                 assert.equal(await page.textContent('#online'), '1 / 3');
                 assert((await page.textContent('#board')).includes('aux heat'));
-                await page.click('summary');
+                await page.click('#help summary');
                 assert((await page.textContent('#help')).includes('10 seconds'));
             }
         }

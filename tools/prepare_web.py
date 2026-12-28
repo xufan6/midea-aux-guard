@@ -25,6 +25,8 @@ def prepare():
         rendered = template.replace("/* setup styles */", (root / "setup.css").read_text())
         rendered = rendered.replace("/* setup helpers */", (root / "setup.js").read_text())
         (root / (name + ".html")).write_text(rendered)
+    status = (root / "index.html").read_text().replace("/* update helpers */", (root / "update.js").read_text())
+    (root / "status.html").write_text(status)
     print("Built the offline enrollment page. No device or user profiles were read.")
 
 
