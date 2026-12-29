@@ -1,6 +1,7 @@
 // Midea V3 wire interoperability follows midea-lan/midea-local (MIT).
 #include "config.h"
-#include "aux_control.h"
+#include "ac_activity.h"
+#include <mutex>
 
 #include <algorithm>
 #include <cerrno>
@@ -42,6 +43,8 @@ struct Device {
     unsigned attempts{};
 };
 std::vector<Device> devices;
+std::array<AcActivity, max_appliances> activity;
+std::mutex activity_lock;
 portMUX_TYPE endpoints_lock = portMUX_INITIALIZER_UNLOCKED;
 
 int64_t millis_now() { return esp_timer_get_time() / 1000; }
@@ -361,6 +364,11 @@ private:
 bool maintain(Session &session, Device &device, Endpoint endpoint) {
     Bytes last;
     auto &attempts = device.attempts;
+    const size_t index = &device - devices.data();
+    auto record = [&](const Bytes &frame, std::optional<Readback> result = {}) {
+        std::lock_guard<std::mutex> guard(activity_lock);
+        activity[index].observe(frame, millis_now() / 1000, result);
+    };
     int64_t timer_wait_started = 0;
     auto next_query = millis_now();
     auto next_heartbeat = next_query;
@@ -379,9 +387,9 @@ bool maintain(Session &session, Device &device, Endpoint endpoint) {
         }
         Bytes current;
         if (!session.status(current)) break;
+        record(current);
         if (!healthy) {
             ++controller_stats.online;
-            controller_stats.connected_mask.fetch_or(1U << (&device - devices.data()));
             healthy = true;
             ESP_LOGI(tag, "%s connected", device.profile->model.data());
         }
@@ -409,6 +417,7 @@ bool maintain(Session &session, Device &device, Endpoint endpoint) {
                 Bytes verified;
                 if (!session.status(verified)) break;
                 const auto result = aux_control::check_readback(current, verified, attempts);
+                record(verified, result);
                 if (result == Readback::mismatch) {
                     ESP_LOGW(tag, "%s unexpected settings after write", device.profile->model.data());
                 } else if (result == Readback::confirmed) {
@@ -423,7 +432,8 @@ bool maintain(Session &session, Device &device, Endpoint endpoint) {
         last = std::move(current);
     }
     if (healthy) {
-        controller_stats.connected_mask.fetch_and(~(1U << (&device - devices.data())));
+        std::lock_guard<std::mutex> guard(activity_lock);
+        activity[index].online = false;
         --controller_stats.online;
     }
     return healthy;
@@ -498,6 +508,12 @@ void discover(void *) {
     }
 }
 } // namespace
+
+AcActivity ac_activity(size_t index) {
+    if (index >= activity.size()) return {};
+    std::lock_guard<std::mutex> guard(activity_lock);
+    return activity[index];
+}
 
 // The first-run check never enters maintain(), which is the only control path.
 unsigned check_appliances(const std::vector<Appliance> &profiles, int64_t deadline_us) {

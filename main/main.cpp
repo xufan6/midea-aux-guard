@@ -1,4 +1,5 @@
 #include "config.h"
+#include "ac_activity.h"
 #include "profiles.h"
 #include "ota_identity.h"
 #include "reset_button.h"
@@ -560,19 +561,14 @@ esp_err_t local_status(httpd_req_t *request) {
     if (esp_wifi_sta_get_rssi(&rssi) == ESP_OK)
         std::snprintf(signal, sizeof(signal), "%d", rssi);
 
-    char snapshot[160];
-    std::snprintf(snapshot, sizeof(snapshot),
-                  "\nchip_temp_c=%s\nwifi_rssi_dbm=%s\nuptime_s=%" PRId64 "\nheap_internal_free_bytes=%" PRIu32,
-                  temperature, signal, esp_timer_get_time() / 1'000'000, esp_get_free_internal_heap_size());
     std::string body = status_text(appliances, networks.size(), ota.valid());
-    body += snapshot;
     body += hotspot_open ? "\nportal=1" : "\nportal=0";
     body += "\nsetup_step="+std::to_string(web_stage.load());
-    const unsigned mask = controller_stats.connected_mask.load();
     for (size_t i = 0; i < appliances.size(); ++i) {
         const auto &item = appliances[i];
+        const auto activity = ac_activity(i);
         const char *state = item.credentials.empty() ? "pending" :
-                            (mask & (1U << i)) ? "online" : "offline";
+                            activity.online ? "online" : "offline";
         char info[68];
         snprintf(info, sizeof(info), "\nac%u=%s,%04u,%s", unsigned(i + 1),
                  item.model.data(), unsigned(item.id % 10000), state);
@@ -581,8 +577,15 @@ esp_err_t local_status(httpd_req_t *request) {
             const auto prefix = "\nac" + std::to_string(i+1);
             if (!item.name.empty()) body += prefix + "_name=" + encoded_label(item.name);
             if (!item.room.empty()) body += prefix + "_room=" + encoded_label(item.room);
+            if (!setup_ap) activity.append_status(body, prefix);
         }
     }
+    // Sample uptime after the AC snapshots so no event appears in the future.
+    char snapshot[160];
+    std::snprintf(snapshot, sizeof(snapshot),
+                  "\nchip_temp_c=%s\nwifi_rssi_dbm=%s\nuptime_s=%" PRId64 "\nheap_internal_free_bytes=%" PRIu32,
+                  temperature, signal, esp_timer_get_time() / 1'000'000, esp_get_free_internal_heap_size());
+    body += snapshot;
     httpd_resp_set_type(request, "text/plain; charset=utf-8");
     httpd_resp_set_hdr(request, "Cache-Control", "no-store");
     return httpd_resp_sendstr(request, body.c_str());

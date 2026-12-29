@@ -25,7 +25,20 @@ small{display:block;font-weight:400}
 #summary span{font-size:14px;color:#cae3dc}
 #upgrade,#help,#setup,#notes{margin-top:14px}#setup{padding:12px 16px;background:#fff2db;color:#70441a;border-radius:12px}
 #help{padding:14px 16px;background:#e7f1ee;border-radius:12px}summary{font-weight:600;cursor:pointer}
-#help p{margin-top:8px}#units .row>span:last-child{flex-shrink:0}
+#help p{margin-top:8px}
+#units>details+*,#units>.row+details{border-top:1px solid var(--line)}
+#units summary.row{display:grid;grid-template-columns:1fr auto 10px;gap:2px 12px;padding:14px 0}
+#units summary::-webkit-details-marker{display:none}
+#units summary>span:first-child{color:var(--ink);font-size:16px}
+#units summary>span:nth-child(2){font-size:14px;max-width:none}
+#units summary small{grid-column:1/3}
+#units summary::after{content:"";grid-area:1/3/2/4;width:6px;height:6px;border:solid var(--dim);border-width:0 2px 2px 0;transform:rotate(45deg)}
+#units details[open] summary::after{transform:rotate(225deg)}
+#units h3{margin:12px 0 0;font-size:14px;color:var(--accent)}
+#units details div.row{font-size:14px;min-height:42px;padding:9px 0;white-space:pre-line}
+#units details div.row span:first-child{flex:1}
+#units details div.row span:last-child{flex-shrink:0}
+#units details[open]{padding-bottom:6px}
 #message:not(:empty){margin-bottom:16px;overflow-wrap:anywhere;color:#975119}
 .ok{color:var(--accent)}.pending{color:#975119}
 footer{margin-top:24px;text-align:center;font-size:13px;color:var(--dim)}
@@ -83,11 +96,80 @@ function row(parent, name, value, style='') {
   text.textContent = value;
   text.className = style;
   div.append(label, text);
-  el(parent).append(div);
+  (typeof parent === 'string' ? el(parent) : parent).append(div);
 }
 function label(text){
   try{return decodeURIComponent(text||'').trim();}catch{return '';}
 }
+function renderAC(unit, state, title, opened, boot, today) {
+  const {key, status} = unit;
+  const field = name => state[key + '_' + name];
+  const live = status === 'online';
+  const labels = {online:'Online',offline:'Offline',pending:'Missing credentials'};
+  if (field('seen_s') === undefined) {
+    row('units', title, labels[status], live ? 'ok' : 'pending');
+    return;
+  }
+  const time = name => {
+    const date = new Date(boot + Number(field(name)) * 1000);
+    if (!Number.isFinite(date.getTime())) return '—';
+    const day = date.toDateString() === today ? 'Today' : date.toLocaleDateString();
+    return day + ' ' + date.toTimeString().slice(0,8);
+  };
+  const degrees = value => Number(value) + '°C';
+  const details = document.createElement('details');
+  details.id = key;
+  details.open = opened.has(key);
+  const summary = document.createElement('summary');
+  summary.className = 'row';
+  const name = document.createElement('span');
+  name.textContent = title;
+  const badge = document.createElement('span');
+  badge.className = live ? 'ok' : 'pending';
+  badge.textContent = labels[status];
+  summary.append(name, badge);
+  const on = field('power') === '1';
+  const mode = Number(field('mode'));
+  if (live) {
+    const current = document.createElement('small');
+    const modeName = ['','Auto','Cool','Dry','Heat','Fan only'][mode] || 'On';
+    current.textContent = !on ? 'Off' : modeName + (mode >= 1 && mode <= 4 ? ' · ' + degrees(field('target_c')) : '');
+    summary.append(current);
+  }
+  details.append(summary);
+  const add = (label, value, style) => row(details, label, value, style);
+  if (live) {
+    if (on && mode === 4) {
+      const enabled = field('aux_heating') === '1';
+      add('Aux heat setting', enabled ? 'Enabled' : 'Disabled', enabled ? 'pending' : 'ok');
+    }
+    if (field('room_c') !== undefined) add('Indoor temperature', degrees(field('room_c')));
+    if (on) {
+      const fan = Number(field('fan'));
+      const swing = Number(field('swing'));
+      const direction = ['Off','Vertical','Horizontal','Both'][(swing & 12 ? 1 : 0) + (swing & 3 ? 2 : 0)];
+      const speed = fan === 102 ? 'Auto' : fan > 0 && fan <= 100 ? fan + '%' : '—';
+      add('Fan / swing', speed + ' · ' + direction);
+    }
+    for (const kind of ['on','off']) {
+      const minutes = field('timer_' + kind + '_min');
+      if (minutes !== undefined) add('Power ' + kind + ' timer', minutes + ' min');
+    }
+  }
+  add('Last response', time('seen_s'));
+  const heading = document.createElement('h3');
+  heading.textContent = 'Activity since boot';
+  details.append(heading);
+  add('Last power on', time('last_on_s'));
+  add('Last power off', time('last_off_s'));
+  const change = field('last_temp_s') === undefined ? '—' :
+    degrees(field('temp_from_c')) + ' → ' + degrees(field('temp_to_c')) + '\n' + time('last_temp_s');
+  add('Setpoint change', change);
+  add('Aux heat off by board', time('last_aux_off_s'), field('last_aux_off_s') ? 'ok' : '');
+  add('Confirmed shutoffs', field('aux_off'));
+  el('units').append(details);
+}
+
 /* update helpers */
 let timerId,loading=false;
 let updating = false;
@@ -186,23 +268,28 @@ async function refresh() {
     el('refresh').hidden = false;
     el('online').textContent = state.online + ' / ' + state.devices;
     el('temp').textContent = isFinite(Number(state.chip_temp_c)) ? state.chip_temp_c + ' °C' : 'Unavailable';
+    const opened = new Set([...document.querySelectorAll('#units details[open]')].map(item => item.id));
+    const now = new Date();
+    const today = now.toDateString();
+    const boot = now.getTime() - Number(state.uptime_s) * 1000;
     el('units').replaceChildren();
     const inSetup=Number(state.setup_step)>0;
     el('setup').hidden=!inSetup;
     el('upgrade').hidden = inSetup || !canUpdate(state);
     const notes=[];
-    const labels = {online:'Online',offline:'Offline',pending:'Missing credentials'};
     const units=Array.from({length:Number(state.devices)},(_,index)=>{
       const key='ac'+(index+1);
       const [model,suffix,status]=state[key].split(',');
       const parts=[label(state[key+'_room']),label(state[key+'_name'])].filter(Boolean);
       const name=[...new Set(parts)].join(' · ')||model;
-      return {name,suffix,status,unnamed:!parts.length};
+      return {key,name,suffix,status,unnamed:!parts.length};
     });
     for(const unit of units){
       const ambiguous=unit.unnamed||units.some(other=>other!==unit&&other.name===unit.name);
-      row('units',unit.name+(ambiguous?' · '+unit.suffix:''),labels[unit.status],unit.status==='online'?'ok':'pending');
+      renderAC(unit, state, unit.name+(ambiguous?' · '+unit.suffix:''), opened, boot, today);
     }
+    if (units.some(unit => state[unit.key+'_seen_s'] !== undefined))
+      notes.push('Expand an AC for details. Times show when the board observed a change. A dash means no record since boot.');
     if(units.some(unit=>unit.unnamed))notes.push('To sync device names, reopen setup and sign in to Meiju.');
     if (state.devices === '0') row('units','No ACs saved',inSetup?'Setup in progress':'Open setup');
     if (!inSetup && state.devices==='0') notes.push('Hold BOOT for 3–5 seconds, release and join AuxSetup.');

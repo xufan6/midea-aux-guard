@@ -38,10 +38,14 @@ Control pauses during setup and resumes after restart. Reach the review screen w
 
 After restart, open the dashboard at `http://BOARD_IP/`. If the address changed, find `midea-aux-guard` on your router or run `python3 board.py lan-status`.
 
-1. Check that your AC is **Online** and note **Confirmed aux heat shutoffs since boot** (`aux_off`).
-2. Start heating with the remote. If auxiliary heat is enabled, wait for the count to rise. In Meiju, confirm that auxiliary heat is off, temperature, fan and swing are unchanged, and any on-unit countdown keeps decreasing. App schedules run separately.
+1. Expand an **Online** AC. Note its **Confirmed shutoffs** count. Start heating with the remote.
+2. If auxiliary heat was enabled, tap **Refresh** and check **Aux heat off by board** for a new time. Check the setpoint, fan, swing and any active on-unit countdown. Meiju schedules are separate.
 
-The board acts only when the AC reports **power on, Heat mode and auxiliary heat enabled**. `aux_heating` shows whether the heater is enabled. It cannot tell you if the heater is drawing power. The board counts a shutoff only after it reads back and verifies the settings.
+The board acts only when the AC reports **power on, Heat mode and auxiliary heat enabled**. **Aux heat setting** shows the enable flag, not instantaneous power consumption. Only a successful readback with the other settings verified updates the board’s shutoff time and count.
+
+**Activity since boot** shows the latest power-on, power-off and setpoint change for each AC. The browser converts observations to local time. They can lag a button press or miss brief changes between replies. The board cannot identify the remote, app or timer as the source. The first reply after connecting sets a baseline. Only a setpoint change while on in the same temperature-controlled mode counts.
+
+The board keeps one entry per event type in RAM. Restarting clears these entries and counts. A dash means no event was observed. Offline ACs retain their last response time and activity. Live readings such as indoor temperature are hidden until the AC replies again.
 
 **Conflicting commands** — The command includes power and other settings. It can overwrite a shutdown or adjustment made between the read and write. Verification cannot undo that conflict.
 
@@ -87,7 +91,7 @@ Both pages wait for **Verified after restart**. Even for the same version, verif
 Use the Release application image and `board.py` from the source archive on the same LAN. Substitute your filename. The CLI prompts privately for the code and verifies the certificate fingerprint before upload.
 
 ```sh
-python3 board.py ota midea-aux-guard-s3-v0.3.1-ota.bin
+python3 board.py ota midea-aux-guard-s3-v0.3.2-ota.bin
 python3 board.py lan-status
 ```
 
@@ -107,11 +111,11 @@ Check the version and active slot after restart. Append `--host BOARD_IP` if bro
 
 During setup the raw Meiju password stays in the browser. The board forwards sign-in data without storing it. Wi-Fi passwords, sign-in data, AC credentials and the first update code travel over local HTTP. Anyone who can reach the setup page can change settings during enrollment.
 
-The dashboard and `/status` need no login. They show names, ID suffixes and live status, and omit passwords, keys and update codes. Keep them off the public internet.
+The dashboard and `/status` need no login. Anyone on the LAN can see names, ID suffixes, readings and recent activity. Passwords, keys and update codes are omitted. Keep them off the public internet.
 
 ## Build from source
 
-GitHub Actions tests and builds pushes to `main` and pull requests. A version tag matching the project version in `CMakeLists.txt` (for example, `v0.3.1`) publishes both images and `SHA256SUMS` to Releases and updates the USB installer. To check both downloads, put the three files in one directory and run `shasum -a 256 -c SHA256SUMS`.
+GitHub Actions tests and builds pushes to `main` and pull requests. A version tag matching the project version in `CMakeLists.txt` (for example, `v0.3.2`) publishes both images and `SHA256SUMS` to Releases and updates the USB installer. To check both downloads, put the three files in one directory and run `shasum -a 256 -c SHA256SUMS`.
 
 Use Python 3.12+ in the repository root. Repeat the last command after editing the web pages.
 

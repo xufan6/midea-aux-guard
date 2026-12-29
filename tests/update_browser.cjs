@@ -16,6 +16,49 @@ const before = 'version=' + version + ' build=' + build + ' slot=ota_0 ota=1 usb
 const after = before.replace('ota_0', 'ota_1');
 const launch = process.env.BROWSER_CHANNEL ? {channel:process.env.BROWSER_CHANNEL} : {};
 
+async function activityPage(browser) {
+  const page = await browser.newPage({viewport:{width:320,height:780},timezoneId:'Asia/Shanghai'});
+  await page.clock.setFixedTime(new Date('2026-05-12T00:00:45+08:00'));
+  page.setDefaultTimeout(7000);
+  const base = before.replace('uptime_s=60', 'uptime_s=120') +
+    ' ac1_name=Bedroom ac1_seen_s=118 ac1_aux_off=2 ac1_last_aux_off_s=106' +
+    ' ac1_last_on_s=90 ac1_last_off_s=5 ac1_last_temp_s=104 ac1_temp_from_c=23.0 ac1_temp_to_c=24.5';
+  let status = base + ' ac1_power=1 ac1_mode=4 ac1_aux_heating=0 ac1_target_c=24.5' +
+    ' ac1_room_c=20.6 ac1_fan=102 ac1_swing=12 ac1_timer_off_min=21';
+  await page.route('**/*', route => {
+    const request = route.request();
+    assert.equal(request.method(),'GET');
+    if (request.url()==='http://localhost/') return route.fulfill({body:read('main/status.html'),contentType:'text/html'});
+    assert.equal(request.url(),'http://localhost/status');
+    return route.fulfill({body:status});
+  });
+  await page.goto('http://localhost/');
+  await page.click('#ac1 summary');
+  const text = () => page.locator('#ac1').innerText();
+  const live = await text();
+  for (const part of ['Heat · 24.5°C','Disabled','20.6°C','Auto · Vertical','21 min','23°C → 24.5°C',
+                       'Today 00:00:15','23:58:50','Today 00:00:29','Today 00:00:31','Today 00:00:43']) {
+    assert(live.includes(part),part);
+  }
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  status = status.replace('uptime_s=120', 'uptime_s=unknown');
+  await page.click('#refresh');
+  await page.locator('#ac1 span').filter({hasText:/^—$/}).first().waitFor();
+  assert(!(await text()).includes('Invalid Date'));
+  status = base.replace(',online',',offline');
+  await page.click('#refresh');
+  await page.locator('#ac1 summary').filter({hasText:'Offline'}).waitFor();
+  const offline = await text();
+  assert(offline.includes('Today 00:00:31') && !offline.includes('Disabled') && !offline.includes('20.6°C'));
+  status = before + ' ac1_name=Bedroom ac1_seen_s=0 ac1_power=0 ac1_aux_off=0 ac1_timer_on_min=35';
+  await page.click('#refresh');
+  await page.locator('#ac1 summary').filter({hasText:'Online'}).waitFor();
+  assert((await text()).includes('35 min') && !(await text()).includes('→'));
+  assert.equal(await page.locator('#ac1 span').filter({hasText:/^—$/}).count(),4);
+  await page.close();
+  console.log('PASS AC activity, local dates, offline, refresh and restart');
+}
+
 async function statusPage(browser) {
   const page = await browser.newPage({viewport:{width:340,height:800}});
   page.setDefaultTimeout(9000);
@@ -117,5 +160,5 @@ async function usbPage(browser) {
 }
 (async()=>{
   const browser = await chromium.launch(launch);
-  try { await statusPage(browser); await usbPage(browser); } finally { await browser.close(); }
+  try { await activityPage(browser); await statusPage(browser); await usbPage(browser); } finally { await browser.close(); }
 })().catch(error=>{ console.error(error.message.slice(0,200)); process.exitCode=1; });

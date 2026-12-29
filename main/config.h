@@ -30,7 +30,6 @@ struct NetworkState {
 };
 
 struct ControllerStats {
-    std::atomic<unsigned> connected_mask{0};
     std::atomic<unsigned> online{0};
     std::atomic<unsigned> aux_off{0};
     std::atomic<unsigned> last_device_suffix{0};

@@ -12,6 +12,9 @@ class FirmwareTests(unittest.TestCase):
     def test_control_frames(self):
         self.compile_and_run("test_aux_control.cpp")
 
+    def test_ac_activity(self):
+        self.compile_and_run("test_activity.cpp")
+
     def test_named_profiles(self):
         self.compile_and_run("test_profiles.cpp")
 
