@@ -27,6 +27,18 @@ struct NetworkState {
     std::atomic<uint32_t> address{0};   // Network byte order. Zero means disconnected.
     std::atomic<uint32_t> broadcast{0};
     std::atomic<unsigned> generation{0};
+
+    void connected(uint32_t ip, uint32_t netmask) {
+        address = 0;
+        broadcast = ip | ~netmask;
+        ++generation;
+        address = ip;
+    }
+
+    void disconnected() {
+        address = 0;
+        ++generation;
+    }
 };
 
 struct ControllerStats {

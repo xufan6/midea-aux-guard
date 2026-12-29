@@ -1,0 +1,42 @@
+# Standalone ESP32-S3 SuperMini, 4 MB flash. No credentials in this build.
+esphome:
+  name: midea_aux_guard
+  min_version: 2026.12.0
+  project:
+    name: xufan6.midea_aux_guard
+    version: "0.4.0"
+
+esp32:
+  board: esp32-s3-devkitc-1
+  flash_size: 4MB
+  cpu_frequency: 80MHz
+  partitions: partitions.csv
+  toolchain: esp-idf
+  framework:
+    type: esp-idf
+    version: 6.1.1
+    sdkconfig_options:
+      CONFIG_ESPTOOLPY_FLASHMODE_DIO: "y"
+      CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG: "y"
+      CONFIG_USJ_NO_AUTO_LS_ON_CONNECTION: "y"
+      CONFIG_PM_ENABLE: "y"
+      CONFIG_FREERTOS_USE_TICKLESS_IDLE: "y"
+      CONFIG_ESP_MAIN_TASK_STACK_SIZE: "12288"
+      CONFIG_COMPILER_OPTIMIZATION_SIZE: "y"
+      CONFIG_HTTPD_MAX_REQ_HDR_LEN: "4096"
+
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [midea_aux_guard]
+
+# Aux Guard owns Wi-Fi, USB, setup, Status and authenticated dual-slot OTA.
+midea_aux_guard:
+  standalone: true
+  online:
+    name: Online ACs
+    internal: true
+  confirmed_shutoffs:
+    name: Confirmed auxiliary heat shutoffs
+    internal: true

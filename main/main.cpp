@@ -1,6 +1,6 @@
 #include "config.h"
 #include "ac_activity.h"
-#include "profiles.h"
+#include "guard_storage.h"
 #include "ota_identity.h"
 #include "reset_button.h"
 #include "cloud_client.h"
@@ -44,8 +44,6 @@
 #include "nvs_flash.h"
 #include "psa/crypto.h"
 
-NetworkState network;
-ControllerStats controller_stats;
 
 namespace {
 constexpr char tag[] = "guard";
@@ -68,52 +66,12 @@ std::atomic<bool> hotspot_open{false};
 std::atomic<unsigned> web_stage{0};
 void portal_tick(int64_t now);
 
-Bytes get_blob(const char *name) {
-    nvs_handle_t handle;
-    if (nvs_open("midea_guard", NVS_READONLY, &handle) != ESP_OK) return {};
-    size_t size = 0;
-    Bytes data;
-    if (nvs_get_blob(handle, name, nullptr, &size) == ESP_OK && size && size < 10000) {
-        data.resize(size);
-        if (nvs_get_blob(handle, name, data.data(), &size) != ESP_OK) data.clear();
-    }
-    nvs_close(handle);
-    return data;
-}
-
 bool put_blob(const char *name, const Bytes &data) {
     nvs_handle_t handle;
     if (nvs_open("midea_guard", NVS_READWRITE, &handle) != ESP_OK) return false;
     bool saved = nvs_set_blob(handle, name, data.data(), data.size()) == ESP_OK && nvs_commit(handle) == ESP_OK;
     nvs_close(handle);
     return saved;
-}
-
-// Keep both halves of a new installation in one atomic NVS record.
-struct Setup {
-    Bytes devices;
-    Bytes wifi;
-
-    Bytes encode() const {
-        Bytes data{1, uint8_t(devices.size()), uint8_t(devices.size() >> 8)};
-        data.insert(data.end(), devices.begin(), devices.end());
-        data.insert(data.end(), wifi.begin(), wifi.end());
-        return data;
-    }
-
-    bool decode(const Bytes &data) {
-        Reader input(data);
-        uint16_t length = 0;
-        return input.byte() == 1 && input.read(&length, 2) && length && length < input.left() &&
-               input.read_bytes(devices, length) && input.read_bytes(wifi, input.left());
-    }
-};
-
-Setup load_setup() {
-    Setup setup;
-    const auto data = get_blob("setup");
-    if (!setup.decode(data)) return {};
-    return setup;
 }
 
 bool save_setting(const char *name, const Bytes &data) {
@@ -466,14 +424,11 @@ void usb_console(void *) {
 void wifi_event(void *, esp_event_base_t base, int32_t event, void *data) {
     if (base == IP_EVENT && event == IP_EVENT_STA_GOT_IP) {
         const auto *lease = static_cast<ip_event_got_ip_t *>(data);
-        network.broadcast = lease->ip_info.ip.addr | ~lease->ip_info.netmask.addr;
-        ++network.generation;
-        network.address = lease->ip_info.ip.addr;
+        network.connected(lease->ip_info.ip.addr, lease->ip_info.netmask.addr);
         xEventGroupClearBits(wifi_events, disconnect);
         xEventGroupSetBits(wifi_events, got_ip);
     } else if (base == WIFI_EVENT && event == WIFI_EVENT_STA_DISCONNECTED) {
-        network.address = 0;
-        ++network.generation;
+        network.disconnected();
         xEventGroupClearBits(wifi_events, got_ip);
         xEventGroupSetBits(wifi_events, disconnect);
     }
@@ -562,6 +517,9 @@ esp_err_t local_status(httpd_req_t *request) {
         std::snprintf(signal, sizeof(signal), "%d", rssi);
 
     std::string body = status_text(appliances, networks.size(), ota.valid());
+#ifdef AUX_GUARD_ESPHOME
+    body += "\nruntime=esphome";
+#endif
     body += hotspot_open ? "\nportal=1" : "\nportal=0";
     body += "\nsetup_step="+std::to_string(web_stage.load());
     for (size_t i = 0; i < appliances.size(); ++i) {
@@ -761,9 +719,23 @@ void ota_service(void *) {
         }
     }
 }
+
+// Joining a saved Wi-Fi network can take 16 seconds. Do not block ESPHome's loop.
+void setup_portal(void *) {
+    if (!networks.empty()) join_wifi(networks.front());
+    if (!start_web()) {
+        portal_request = skip_setup;
+        esp_restart();
+    }
+    captive_dns(nullptr);  // Deletes this task when the hotspot closes.
+}
 } // namespace
 
+#ifdef AUX_GUARD_ESPHOME
+void start_aux_services() {
+#else
 extern "C" void app_main() {
+#endif
     // Check the layout before opening the configuration partition.
     const auto *settings = esp_partition_find_first(
         ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_NVS, "nvs");
@@ -784,7 +756,9 @@ extern "C" void app_main() {
 
     esp_pm_config_t power{.max_freq_mhz = CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ,
                           .min_freq_mhz = 40, .light_sleep_enable = true};
-    if (esp_pm_configure(&power) != ESP_OK) ESP_LOGW(tag, "Automatic light sleep unavailable");
+    if (esp_pm_configure(&power) != ESP_OK) {
+        ESP_LOGW(tag, "Automatic light sleep unavailable");
+    }
     {
         wifi_events = xEventGroupCreate();
         if (!wifi_events) abort();
@@ -821,18 +795,11 @@ extern "C" void app_main() {
         ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_MIN_MODEM));
     }
     // First USB enrollment and configured boards without a code provision on boot.
-    if (!networks.empty() && !ota.valid() && !create_ota(ota))
+    if (!networks.empty() && !ota.valid() && !create_ota(ota)) {
         ESP_LOGE(tag, "Could not initialize OTA");
-    if (setup_ap && !networks.empty()) {
-        // Settle the STA channel before a client joins the setup AP.
-        join_wifi(networks.front());
     }
-    if (setup_ap && !start_web()) {
-        portal_request=skip_setup;
-        esp_restart();
-    }
-    if (setup_ap && xTaskCreate(captive_dns,"setup-dns",4096,nullptr,4,nullptr)!=pdPASS)
-        ESP_LOGW(tag,"Use the manual address to set up Wi-Fi");
+    if (setup_ap && xTaskCreate(setup_portal, "setup-portal", 6144, nullptr, 4, nullptr) != pdPASS)
+        abort();
     if (!setup_ap && !networks.empty()) {
         if (xTaskCreate(wifi_connect, "wifi-connect", 4096, nullptr, 5, nullptr) != pdPASS) abort();
         start_midea(appliances);

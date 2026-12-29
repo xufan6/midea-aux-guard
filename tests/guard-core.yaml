@@ -1,0 +1,27 @@
+# Compile-only example. Use your own ESPHome Wi-Fi block on a provisioned board.
+esphome:
+  name: guard-core-test
+  min_version: 2026.12.0
+esp32:
+  board: esp32-s3-devkitc-1
+  flash_size: 4MB
+  partitions: ../partitions.csv
+  toolchain: esp-idf
+  framework:
+    type: esp-idf
+    version: 6.1.1
+external_components:
+  - source:
+      type: local
+      path: ../components
+    components: [midea_aux_guard]
+mdns:
+  disabled: true
+wifi:
+  ssid: "Test network"
+  reboot_timeout: 0s
+midea_aux_guard:
+  online:
+    name: Online ACs
+  confirmed_shutoffs:
+    name: Confirmed auxiliary heat shutoffs

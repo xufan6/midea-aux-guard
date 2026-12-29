@@ -48,3 +48,6 @@ __pycache__/
 /dist/
 /_site/
 /node_modules/
+
+# ESPHome build cache, including generated C++ and local node preferences
+.esphome/

@@ -17,6 +17,9 @@
 #include "lwip/sockets.h"
 #include "psa/crypto.h"
 
+NetworkState network;
+ControllerStats controller_stats;
+
 namespace {
 constexpr char tag[] = "midea";
 constexpr uint8_t envelope_key[] = {
@@ -450,10 +453,11 @@ void worker(void *argument) {
             const auto candidate = next_candidate++ % credentials.size();
             if (connect_to(socket, endpoint.address)) {
                 Session session(socket.fd, device.profile->id);
-                if (session.authenticate(credentials[candidate]) && maintain(session, device, endpoint))
+                if (session.authenticate(credentials[candidate]) && maintain(session, device, endpoint)) {
                     next_candidate = candidate;
-                else
+                } else {
                     ESP_LOGW(tag, "%s waiting for V3 status", device.profile->model.data());
+                }
             }
         }
         vTaskDelay(pdMS_TO_TICKS(3000));

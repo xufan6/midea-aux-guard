@@ -1,5 +1,7 @@
 # Midea Aux Guard · 空调辅热管家
 
+**本地 ESPHome 实验版 · v0.4.0**　可以[编译独立固件](#从源码刷机)，也可以[复用外部组件](#esphome-外部组件)。公开网页刷机和 Releases 仍提供稳定版。
+
 [English](README.md) · [首次刷机](#首次刷机) · [首次配网](#首次配网) · [重新配网与重置](#重新配网与重置) · [固件升级](#固件升级) · [从源码刷机](#从源码刷机)
 
 **照常用遥控器或美居开制热，ESP32-S3 自动关掉电辅热。** 部分美的挂机开制热时默认启用辅热，调温后还可能再次开启。板子会持续检查，日常控制只走局域网，无需改装空调、加装红外模块或安装 Home Assistant。
@@ -15,9 +17,7 @@
 
 **首次安装会清除 Wi-Fi、空调凭据和升级码。** 已配网的板子请用[固件升级](#固件升级)。
 
-用 USB 数据线连接空白 S3，关闭串口监视器。在电脑 Chrome 或 Edge 打开[网页刷机](https://xufan6.github.io/midea-aux-guard/)，展开 **First installation · erases settings**，点 **Install and erase settings**，选择 S3 串口并确认。重启后按下方步骤[首次配网](#首次配网)。
-
-手动刷机可从 [Releases](https://github.com/xufan6/midea-aux-guard/releases/latest) 下载 `-factory.bin` 完整镜像，用 esptool 写入 `0x0`。首次安装时若找不到串口，按住 BOOT，短按 RST，松开 BOOT 后重新连接。
+先按下方步骤编译。用 USB 数据线连接空白 S3，确认串口后，用 esptool 将本地 `dist/*-factory.bin` 完整镜像写入 `0x0`。找不到串口时，按住 BOOT，短按 RST，松开 BOOT 后重新连接。重启后进行[首次配网](#首次配网)。
 
 ## 首次配网
 
@@ -74,7 +74,7 @@
 
 ### 板载状态页
 
-1. 从 [Releases](https://github.com/xufan6/midea-aux-guard/releases/latest) 下载 **`-ota.bin`** 结尾的应用镜像。
+1. 使用本地 `dist/` 中以 **`-ota.bin`** 结尾的应用镜像。完整镜像仅用于空白板。
 2. 手机或电脑接入同一局域网，打开 `http://BOARD_IP/`，展开 **Update firmware**。
 3. 选择文件，粘贴 `AG1-` 开头的升级码，点 **Update and restart**。
 
@@ -82,17 +82,17 @@
 
 ### 电脑 USB 网页升级
 
-用 USB 数据线连接正常运行的 S3，关闭串口监视器。用电脑 Chrome 或 Edge 打开[网页升级](https://xufan6.github.io/midea-aux-guard/)，点 **Update and keep settings**，选择 S3 串口，核对版本后确认。页面自动下载并校验应用镜像，再通过 USB 传输。有 USB 物理访问权限即可升级，无需输入升级码或按 BOOT。
+[编译打包](#从源码刷机)后，在仓库根目录运行 `python -m http.server 8000 --bind 127.0.0.1 --directory _site`。用电脑 Chrome 或 Edge 打开[本机刷机页面](http://localhost:8000/)，关闭串口监视器，点 **Update and keep settings**，核对 S3 串口和版本。通过 USB 实物接入即可升级。
 
-两个页面都要等到 **Verified after restart**。即使版本相同，活动分区也应在 `ota_0` 和 `ota_1` 之间切换。若连接中断，先检查板子当前地址和状态，再决定是否重试。
+两个页面都要等到 **Verified after restart**。即使版本相同，活动分区也应在 `ota_0` 和 `ota_1` 之间切换。
 
 ### HTTPS 命令行
 
-电脑接入同一局域网，使用 Release 应用镜像和源码包中的 `board.py`。把文件名换成实际下载的文件名。按提示输入升级码，输入时不回显。CLI 核对证书指纹后上传。
+电脑接入同一局域网，按提示输入升级码，输入时不回显。CLI 核对 TLS 证书指纹后上传应用镜像。
 
 ```sh
-python3 board.py ota midea-aux-guard-s3-v0.3.2-ota.bin
-python3 board.py lan-status
+python board.py ota dist/midea-aux-guard-s3-v0.4.0-ota.bin
+python board.py lan-status
 ```
 
 重启后核对版本和活动分区。若广播受限，可在命令末尾加 `--host BOARD_IP`。
@@ -115,8 +115,6 @@ python3 board.py lan-status
 
 ## 从源码刷机
 
-推送到 `main` 或提交 PR 时，GitHub Actions 自动测试和编译。推送与 `CMakeLists.txt` 中项目版本一致的标签（如 `v0.3.2`）后，会发布完整镜像、OTA 镜像和 `SHA256SUMS`，并更新网页刷机页面。将这三个附件放在同一目录，运行 `shasum -a 256 -c SHA256SUMS` 可校验两个镜像。
-
 在仓库根目录用 Python 3.12 或更新版本生成内嵌网页。修改网页后重新运行最后一条命令。
 
 ```sh
@@ -126,12 +124,20 @@ python -m pip install -r requirements.txt
 python tools/prepare_web.py
 ```
 
-另开终端激活 ESP-IDF（已测试 6.1.1），将 `PORT` 换成实际串口。空白板首次刷入需要完整的 `flash` 步骤。
+使用 ESPHome 2026.12.0 和原生 ESP-IDF 6.1.1 工具链。ESPHome 可放在单独的 Python 环境，打包命令使用 Python 3.12 或更新版本。若更改了 ESPHome 数据目录，打包时传入实际包含 `firmware.ota.bin` 的目录。
 
 ```sh
-idf.py build
-idf.py -p PORT flash
+esphome compile aux-guard.yaml
+python tools/package_release.py --esphome-build .esphome/build/midea_aux_guard/build
 ```
+
+完整镜像、应用镜像和校验值在 `dist/`。独立配置运行在 80 MHz，启用自动浅睡眠。板子自行管理 Wi-Fi、配网热点、USB、Status 和带授权的双分区升级，无需 Home Assistant，YAML 里不用填凭据。固件项目名使用下划线，路由器中显示的主机名为 `midea-aux-guard`。可从 `/status` 中的 `runtime=esphome` 确认运行环境。根目录原生 ESP-IDF 构建和 GitHub 工作流仍面向原应用。
+
+## ESPHome 外部组件
+
+[外部组件](components/midea_aux_guard/) 可共用已有 ESPHome 节点的 `wifi:`。参考[编译示例](tests/guard-core.yaml)，替换为自己的 Wi-Fi 配置，沿用仓库分区表。先用独立版录入空调，组件会从 NVS 的 `midea_guard/setup` 读取资料。记录缺失或无效时，组件停止初始化，不会发控制指令。示例只有测试网络，未启用配网页、Status、Aux Guard USB 和升级服务，请保留 USB 刷机恢复途径。
+
+可选传感器 `online` 和 `confirmed_shutoffs` 分别提供在线台数和本次启动后经读回确认的关辅热次数。`update_interval` 默认每 5 秒从内存发布计数。收到空调通知后会主动查询状态，另有 30 秒兜底查询。此模式也无需 Home Assistant。
 
 ## USB 配置
 
@@ -158,7 +164,7 @@ idf.py -p PORT flash
 <summary>开发与测试</summary>
 
 - 安装 C++17 编译器后，运行 `python -m unittest discover -s tests -v`。
-- 生成网页并安装 Playwright 和 Chromium 后，运行 `node tests/setup_browser.cjs`。依次运行 `idf.py build merge-bin` 和 `python tools/package_release.py` 后，可用 `node tests/update_browser.cjs` 测试升级流程。
+- 生成网页并安装 Playwright 和 Chromium 后，运行 `node tests/setup_browser.cjs`。本地打包后，可用 `node tests/update_browser.cjs` 测试升级流程。
 
 </details>
 

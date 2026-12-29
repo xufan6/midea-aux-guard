@@ -255,7 +255,9 @@ void captive_dns(void *) {
             if (size && hotspot_open.load())
                 sendto(fd,buffer,size,0,reinterpret_cast<sockaddr*>(&peer),n);
         }
-    } else ESP_LOGW(tag,"Setup DNS unavailable. Open the AP address directly.");
+    } else {
+        ESP_LOGW(tag,"Setup DNS unavailable. Open the AP address directly.");
+    }
     if (fd>=0) close(fd);
     vTaskDelete(nullptr);
 }

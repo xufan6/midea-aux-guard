@@ -1,0 +1,3 @@
+# ESPHome writes a local ignore file beside the compile-only YAML.
+/.esphome/
+/secrets.yaml

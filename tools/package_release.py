@@ -1,5 +1,6 @@
 """Check the ESP-IDF output and prepare the release and web installer."""
 
+import argparse
 import hashlib
 import json
 import os
@@ -9,7 +10,11 @@ import shutil
 
 
 def main():
-    build = Path("build")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--esphome-build", type=Path, metavar="DIR",
+                        help="ESPHome native build directory containing firmware.ota.bin")
+    args = parser.parse_args()
+    build = args.esphome_build or Path("build")
     project = json.loads((build / "project_description.json").read_text())
     flash = json.loads((build / "flasher_args.json").read_text())
     version = project["project_version"]
@@ -22,8 +27,11 @@ def main():
             or flash["flash_settings"]["flash_size"] != "4MB"):
         raise SystemExit("Expected Midea Aux Guard for ESP32-S3 with 4 MB flash.")
 
-    factory = (build / "merged-binary.bin").read_bytes()
+    factory_name = "firmware.factory.bin" if args.esphome_build else "merged-binary.bin"
+    factory = (build / factory_name).read_bytes()
     ota = (build / "midea_aux_guard.bin").read_bytes()
+    if args.esphome_build and (build / "firmware.ota.bin").read_bytes() != ota:
+        raise SystemExit("ESPHome OTA image differs from the application.")
     if not 0 < len(ota) <= 0x1E0000 or hashlib.sha256(ota[:-32]).digest() != ota[-32:]:
         raise SystemExit("Invalid OTA image size or embedded SHA-256 digest.")
     for part in ("bootloader", "partition-table", "otadata", "app"):
@@ -58,6 +66,18 @@ def main():
     }
     (site / f"{tag}.json").write_text(json.dumps(manifest, indent=2) + "\n")
     template = Path("web/index.html").read_text()
+    if args.esphome_build:
+        # The local build does not download ESP Web Tools or assume a public release.
+        template = template.replace('  <script type="module" src="./esp-web-tools/install-button.js"></script>', "")
+        template = template.replace('    <a href="./esp-web-tools/LICENSE.txt">ESP Web Tools license</a>', "")
+        template = template.replace(
+            '<a href="https://github.com/xufan6/midea-aux-guard/releases/tag/@TAG@">@TAG@</a>',
+            "ESPHome @TAG@ (local)",
+        )
+        start = template.index("    <esp-web-install-button")
+        end = template.index("    <h2>Set up Wi-Fi", start)
+        template = (template[:start] + f'    <p>Write the <a href="./{image}">factory image</a> '
+                    'to address 0x0 with esptool.</p>\n' + template[end:])
     (site / "index.html").write_text(template.replace("@TAG@", tag))
 
 

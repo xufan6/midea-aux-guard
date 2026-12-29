@@ -1,5 +1,7 @@
 # Midea Aux Guard
 
+**Local ESPHome experiment · v0.4.0** — [Build the standalone firmware](#build-from-source) or [reuse the component](#esphome-component). The public installer and Releases serve the stable branch.
+
 [简体中文](README.zh-CN.md) · [Install](#first-install) · [Quick start](#quick-start) · [Reset](#setup-and-reset) · [Firmware updates](#firmware-updates) · [Build from source](#build-from-source)
 
 **Midea Aux Guard turns off auxiliary electric heat when you start heating with the remote or Meiju app.** Some Midea units enable it again after a temperature change. The ESP32-S3 checks for that too. Daily control runs on your LAN without AC modifications, an IR transmitter or Home Assistant.
@@ -15,9 +17,7 @@ The electric heater in the [Midea KFR-35GW/WCBD3@](https://assets.midea.com/Imag
 
 **First installation erases Wi-Fi, AC credentials and the update code.** For a configured board, use [Firmware updates](#firmware-updates).
 
-Connect a blank S3 with a USB data cable. Close serial monitors and open the [USB installer](https://xufan6.github.io/midea-aux-guard/) in desktop Chrome or Edge. Expand **First installation · erases settings**, click **Install and erase settings**, select the S3 port and confirm. After restart, follow [Quick start](#quick-start).
-
-For manual installation, write the [Release](https://github.com/xufan6/midea-aux-guard/releases/latest) `-factory.bin` image at `0x0` with esptool. If the port is missing during first installation, hold BOOT, tap RST, release BOOT and reconnect.
+Build the images below. With a blank S3 connected by USB, use esptool to write the local `dist/*-factory.bin` image at `0x0`. Check the serial port before writing. If necessary hold BOOT, tap RST, release BOOT and reconnect. Follow [Quick start](#quick-start) after restart.
 
 ## Quick start
 
@@ -74,7 +74,7 @@ Each method writes the application to the inactive slot and keeps Wi-Fi, AC prof
 
 ### From the board's status page
 
-1. Download the **`-ota.bin`** application from [Releases](https://github.com/xufan6/midea-aux-guard/releases/latest).
+1. Choose the local **`-ota.bin`** application from `dist/`. Keep the factory image for blank boards.
 2. On the same LAN, open `http://BOARD_IP/` and expand **Update firmware**.
 3. Select the file, paste the `AG1-` code and click **Update and restart**.
 
@@ -82,17 +82,17 @@ Each method writes the application to the inactive slot and keeps Wi-Fi, AC prof
 
 ### From a computer over USB
 
-Connect the running S3 with a USB data cable and close serial monitors. In desktop Chrome or Edge open the [USB updater](https://xufan6.github.io/midea-aux-guard/), click **Update and keep settings**, select the S3 port and confirm the version. The page downloads and checks the application, then sends it over USB. Physical USB access authorizes the update. No code or BOOT press is needed.
+After [building](#build-from-source), run `python -m http.server 8000 --bind 127.0.0.1 --directory _site`. In desktop Chrome or Edge open [the local installer](http://localhost:8000/), select **Update and keep settings** and check the S3 port and version. Physical USB access authorizes the update. Close serial monitors first.
 
-Both pages wait for **Verified after restart**. Even for the same version, verify that the active slot changed between `ota_0` and `ota_1`. If the connection drops, check the board's current address and status before retrying.
+Both pages wait for **Verified after restart**. Even for the same version, check that the active slot changed between `ota_0` and `ota_1`.
 
 ### HTTPS CLI
 
-Use the Release application image and `board.py` from the source archive on the same LAN. Substitute your filename. The CLI prompts privately for the code and verifies the certificate fingerprint before upload.
+The CLI prompts for the update code and checks the TLS certificate fingerprint before uploading the application over the LAN.
 
 ```sh
-python3 board.py ota midea-aux-guard-s3-v0.3.2-ota.bin
-python3 board.py lan-status
+python board.py ota dist/midea-aux-guard-s3-v0.4.0-ota.bin
+python board.py lan-status
 ```
 
 Check the version and active slot after restart. Append `--host BOARD_IP` if broadcasts are blocked.
@@ -115,9 +115,7 @@ The dashboard and `/status` need no login. Anyone on the LAN can see names, ID s
 
 ## Build from source
 
-GitHub Actions tests and builds pushes to `main` and pull requests. A version tag matching the project version in `CMakeLists.txt` (for example, `v0.3.2`) publishes both images and `SHA256SUMS` to Releases and updates the USB installer. To check both downloads, put the three files in one directory and run `shasum -a 256 -c SHA256SUMS`.
-
-Use Python 3.12+ in the repository root. Repeat the last command after editing the web pages.
+Use the repository root and Python 3.12+ for the browser bundle. Regenerate it after editing the web assets.
 
 ```sh
 python3 -m venv .venv
@@ -126,12 +124,20 @@ python -m pip install -r requirements.txt
 python tools/prepare_web.py
 ```
 
-In a second terminal, activate ESP-IDF (tested with 6.1.1). Replace `PORT` with your USB serial port. A blank board needs the full `flash` step.
+Use ESPHome 2026.12.0 with its native ESP-IDF 6.1.1 toolchain, in a separate Python environment if needed. Run the packaging command with Python 3.12+. If you override ESPHome's data directory, pass the actual directory containing `firmware.ota.bin`.
 
 ```sh
-idf.py build
-idf.py -p PORT flash
+esphome compile aux-guard.yaml
+python tools/package_release.py --esphome-build .esphome/build/midea_aux_guard/build
 ```
+
+The local images and checksums are in `dist/`. The standalone YAML runs at 80 MHz with automatic light sleep. It owns Wi-Fi, the setup portal, USB, Status and authenticated dual-slot updates. It needs neither a Home Assistant connection nor credentials in YAML. The application name uses underscores for image identification. The Wi-Fi hostname is `midea-aux-guard`. Check for `runtime=esphome` in `/status`. The root ESP-IDF build and GitHub workflow still target the original application.
+
+## ESPHome component
+
+[The component](components/midea_aux_guard/) can share an existing ESPHome node's `wifi:` connection. See [the compile-only example](tests/guard-core.yaml). Use your own Wi-Fi configuration and keep the supplied partition layout. Provision ACs first with the standalone firmware. The component reads the `midea_guard/setup` record from NVS. A missing or invalid record fails setup without sending commands. The example contains a dummy network and omits the portal, Status, Aux Guard USB and update services. Keep a USB recovery path.
+
+Optional sensors `online` and `confirmed_shutoffs` report connected ACs and verified shutoffs since boot. Their `update_interval` defaults to 5 seconds and only publishes counters from RAM. AC notifications trigger a status query, with a 30-second fallback. This mode does not require Home Assistant.
 
 ## USB setup
 
@@ -158,7 +164,7 @@ Edit private copies of the templates. They contain plaintext credentials. Keep t
 <summary>Development and testing</summary>
 
 - With a C++17 compiler installed, run `python -m unittest discover -s tests -v`.
-- After generating the web pages and installing Playwright and Chromium, run `node tests/setup_browser.cjs`. After `idf.py build merge-bin` and `python tools/package_release.py`, run `node tests/update_browser.cjs`.
+- After generating the web pages and installing Playwright and Chromium, run `node tests/setup_browser.cjs`. After local packaging, run `node tests/update_browser.cjs`.
 
 </details>
 

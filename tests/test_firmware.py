@@ -9,6 +9,9 @@ import unittest
 
 
 class FirmwareTests(unittest.TestCase):
+    def test_guard_storage_and_network(self):
+        self.compile_and_run("test_guard.cpp")
+
     def test_control_frames(self):
         self.compile_and_run("test_aux_control.cpp")
 
@@ -27,7 +30,7 @@ class FirmwareTests(unittest.TestCase):
     def compile_and_run(self, filename):
         root = Path(__file__).resolve().parents[1]
         compiler = os.environ.get("CXX", "c++")
-        flags = ["-std=c++17", "-Wall", "-Wextra", "-Imain"]
+        flags = ["-std=c++17", "-Wall", "-Wextra", "-Imain", "-Itests/stubs", "-Icomponents/midea_aux_guard"]
         if sys.platform == "darwin" and compiler == "c++":
             # Some Apple Command Line Tools packages only ship libc++ headers inside the SDK.
             sdk = subprocess.check_output(["xcrun", "--show-sdk-path"], text=True).strip()
