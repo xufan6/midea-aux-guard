@@ -9,6 +9,17 @@ esphome:
 packages:
   hardware: !include common.yaml
 
+# Optional for private ESPHome nodes. These credentials stay out of the public build.
+api:
+  encryption:
+    key: !secret node_key
+  reboot_timeout: 0s
+
+ota:
+  - platform: esphome
+    encryption:
+      key: !secret node_key
+
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password

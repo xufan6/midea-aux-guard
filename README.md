@@ -6,53 +6,63 @@
 
 The electric heater in the [Midea KFR-35GW/WCBD3@](https://assets.midea.com/ImageStore/109102/instructions/4294219d6ec7a290e8b6556edf3f1ac1.pdf#page=9) alone draws **1,050 W** at rated power. That’s **1.05 kWh** per hour of actual heater use. Savings depend on heater runtime. Turning it off can slow warm-up in cold weather.
 
-## Choose a build
+## Set up with a phone
 
-Both examples run independently on a 4 MB ESP32-S3 SuperMini. Put the board and compatible Midea V3 ACs on the same 2.4 GHz LAN with client communication and broadcast enabled. Test your AC model first.
+[Aux Guard](aux-guard.yaml) runs on the 4 MB ESP32-S3 SuperMini. Once flashed, the universal build only needs a phone for setup. It requires no update code or user-managed keys. Use a trusted 2.4 GHz Wi-Fi LAN that allows broadcasts and communication with your Midea V3 ACs. Check your model before relying on automatic control.
 
-| Example | Credentials | Interface |
-| --- | --- | --- |
-| [Minimal](minimal.yaml) | Wi-Fi and up to eight ACs via YAML and `!secret` | Optional read-only ESPHome entities. Works on a blank board with no setup portal or preloaded AC data. |
-| [Full](aux-guard.yaml) | Phone Wi-Fi setup and Meiju enrollment | Status page, recent actions, chip temperature, memory, signal and BOOT controls. |
+1. Connect to the open **AuxSetup** hotspot. If no page opens, visit [192.168.4.1](http://192.168.4.1/). Select your network, enter its password and press **Connect**. Wi-Fi saves immediately, independently of Meiju enrollment. If it fails, reconnect to AuxSetup and correct the password. Power-cycle to reopen an expired five-minute window. A saved network gets 90 seconds to connect before fallback. Once connected, later outages during that boot do not reopen the hotspot.
+2. Return to your home Wi-Fi and open [Meiju setup](http://midea-aux-guard.local/setup) or use the board's IP address. The first connection with no profiles opens a ten-minute window. The account is usually the bound phone number in Meiju under **Me → Settings**. Set a login password there if you use SMS.
+3. Select the ACs, choose **Read AC status**, then **Save and restart**. Offline ACs can be saved. Entries without credentials remain pending. Re-enroll to refresh them. Saving merges by device ID. Cancelling leaves saved ACs unchanged.
+4. Open [Status](http://midea-aux-guard.local/) and expand an AC. Times are based on browser time and board uptime. First contact sets a baseline. Recent power, temperature and confirmed shutoff events reset on reboot.
 
-[Shared settings](common.yaml) use ESPHome Wi-Fi, logging, encrypted OTA, safe mode and two application slots with rollback. CPU frequency ranges from 40 to 80 MHz with automatic light sleep. USB and network traffic can limit sleep. The encrypted API has no client timeout. Remove `api:` if unused. Neither build needs a Home Assistant server.
+Keep the board powered and release **BOOT** after the indicated time. Do not press RST.
 
-## Build locally
+| Hold time | Action on release |
+| --- | --- |
+| 0.08–1 second | Allow one manual firmware upload for up to 10 minutes on home Wi-Fi |
+| 3–5 seconds | Reopen Meiju enrollment for 10 minutes and close any upload window |
+| 10–60 seconds | Erase saved settings and restart phone setup. Use this to replace the single saved Wi-Fi network |
 
-Use Python 3.12–3.15, ESPHome 2026.12.0 and its ESP-IDF 6.1.1 toolchain. Run these commands from the project root on macOS or Linux. Generate a unique node key once. The command refuses to overwrite an existing file.
+## Verify control
+
+Start heating with the remote, then check the auxiliary heat setting in Meiju and the board's confirmation count. Check the target temperature, fan, swing and any countdown. The field `aux_heating` indicates the enable setting. It cannot tell you how much power the heater is drawing.
+
+The board discovers ACs every 45 seconds and follows their IDs across address changes. Notifications trigger a fresh query, with a 30-second fallback. Only a powered-on AC reporting heat mode and auxiliary heat enabled qualifies. The explicit off frame carries current settings and timer fields. Active timers can delay a write and imminent shutdown prevents one. Each attempt requires a fresh readback. Only matching settings, preserved timers and disabled auxiliary heat count as success. A mismatch stops retries. At most two attempts are made per continuous eligible state. The protocol cannot exclude a concurrent change made between reading and writing.
+
+## Update from [Status](http://midea-aux-guard.local/)
+
+- **Official release.** Tap **Check for updates**, review the version, tap **Install** and confirm. No BOOT press is needed. ESPHome checks only on request and downloads over HTTPS. The fixed [manifest location](https://xufan6.github.io/midea-aux-guard/firmware/manifest.json) is reserved for publication. This local experiment has not deployed the feed. Both requests verify the server certificate, refuse redirects and accept only the expected release path. The phone supplies time for certificate checks if the board has no clock.
+- **Local file.** Expand **Upload an OTA file** and choose a compatible ESP32-S3 `.ota.bin`, including a trusted custom build. Tap BOOT for about half a second. Check the countdown, tap **Upload and restart** and confirm. The first accepted transfer consumes the window even if it fails. A timeout, Wi-Fi disconnect or reboot closes it. No upload is allowed on the setup hotspot. Never select the factory image.
+
+Keep power connected. Compatible updates write the inactive application slot and preserve Wi-Fi and AC profiles. ESP-IDF validates the image and chip. The page checks the other slot, version or build and profile counts after reboot. Allow at least 45 seconds for boot validation. The bootloader can roll back a failed startup. A custom image may lack these features or require USB recovery.
+
+**Trust the source.** There is no project signature or anti-rollback lock. HTTPS relies on the official hosting account and TLS. Checksums detect corruption. Local HTTP has no login or encryption. LAN clients can request an official update. During the BOOT window another client could upload first. Custom firmware can read or change all stored credentials.
+
+## Data on the controller
+
+Wi-Fi credentials are stored in ESPHome preferences. AC IDs, room and device names, Tokens and Keys live in `midea_guard/devices` in NVS. Both are plaintext in flash. Protect physical access and backups. Erase the whole chip before transferring it to someone else.
+
+Status exposes names and recent activity on the LAN. The open hotspot and local setup use HTTP. Nearby devices may see the Wi-Fi password and LAN clients can access enrollment while it is open. The browser processes the Meiju password. The board relays cloud requests over HTTPS without saving the account, password or session. Routine control works offline.
+
+## Build and first flash
+
+Use ESPHome 2026.12.0 with ESP-IDF 6.1.1. [Shared settings](common.yaml) enable automatic light sleep, 40–80 MHz power management, safe mode and dual-slot rollback. USB activity can limit sleep. Build from a clean checkout without a secrets file. Regenerate the pages after changing their sources.
 
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install 'esphome==2026.12.0'
-umask 077
-.venv/bin/python - <<'PYTHON'
-from pathlib import Path
-import base64, secrets
-with Path('secrets.yaml').open('x') as f:
-    f.write('node_key: "' + base64.b64encode(secrets.token_bytes(32)).decode() + '"\n')
-PYTHON
-```
-
-**Minimal.** Add the Wi-Fi and AC fields from [the template](examples/secrets.example.yaml) to `secrets.yaml`. Use a quoted decimal AC ID, a 128-character hexadecimal Token and a 64-character hexadecimal Key for each unit. If you need credentials, install the web dependencies below and run `.venv-web/bin/python tools/meiju_secrets.py`. This optional interactive tool saves selected V3 pairs to `ac.private.yaml` with owner-only permissions. Merge the entries privately and reference any extra pairs in YAML. This step needs internet.
-
-**Full.** Only the node key is required in `secrets.yaml`. Generate the local browser pages before compiling and after changing their sources.
-
-```sh
 python3.12 -m venv .venv-web
 .venv-web/bin/python -m pip install -r requirements.txt
 .venv-web/bin/python tools/prepare_web.py
+.venv/bin/esphome compile aux-guard.yaml
+.venv/bin/python tools/package_firmware.py
 ```
 
-**First install.** Use a blank S3. When changing partition layouts, back up the old board and erase its flash first. Check the USB port and set `NODE=aux-guard.yaml` for the full build.
+`dist/firmware/` contains the factory image, OTA application and ESPHome manifest. Use the `.factory.bin` at offset 0 on a blank S3 only. Back up and erase the chip before changing [partition layouts](partitions.csv). To flash the compiled build over USB, select the correct port, e.g. `.venv/bin/esphome upload aux-guard.yaml --device /dev/ttyACM0`. Only the universal build is intended for distribution.
 
-```sh
-NODE=minimal.yaml
-PORT=/dev/ttyACM0
-.venv/bin/esphome compile "$NODE"
-.venv/bin/esphome upload "$NODE" --device "$PORT"
-```
+## External component example
 
-## Add the component to your own ESPHome project
+[Minimal YAML](minimal.yaml) runs standalone on a blank board without the portal or preloaded profiles. Copy [the template](examples/secrets.example.yaml) to `secrets.yaml`, use 32 random bytes encoded as Base64 for the private API and OTA key, and supply Wi-Fi plus a decimal ID, 128 hex characters of Token and 64 of Key per AC. Optionally run `.venv-web/bin/python tools/meiju_secrets.py` online to obtain pairs in `ac.private.yaml`. Compile with `.venv/bin/esphome compile minimal.yaml`. These secrets are compiled into flash. Keep the files, caches and personalized binaries private.
 
 Copy [the component directory](components/midea_aux_guard) into `components/` next to your node YAML. Keep your existing ESP32 ESP-IDF and Wi-Fi settings. This two-AC example shows an optional second credential pair for one unit. Omit `additional_credentials` if you have one pair. Each ID can have up to four pairs.
 
@@ -84,35 +94,7 @@ midea_aux_guard:
           key: !secret ac2_alt1_key
 ```
 
-All entities are optional. [minimal.yaml](minimal.yaml) also exposes `room_temperature`, `target_temperature` and `last_aux_off`, a text value in seconds since boot at the last confirmed shutoff. Current readings become unavailable offline. The default entity refresh is 5 seconds. It does not trigger LAN queries. In dashboard mode use `monitors:` instead of `devices:` with just `device_id` and the desired entities. Profiles come from the board.
-
-## Full setup and Status
-
-1. Connect to the open **AuxSetup** hotspot. If no page opens, visit [192.168.4.1](http://192.168.4.1/). Select your network, enter its password and press **Connect**. Wi-Fi saves immediately, independently of Meiju enrollment. If it fails, reconnect to AuxSetup and correct the password. Power-cycle to reopen an expired five-minute window. A saved network gets 90 seconds to connect before fallback. Once connected, later outages during that boot do not reopen the hotspot.
-2. Return to your home Wi-Fi and open [Meiju setup](http://midea-aux-guard.local/setup) or use the board's IP address. The first connection with no profiles opens a ten-minute window. The account is usually the bound phone number in Meiju under **Me → Settings**. Set a login password there if you use SMS.
-3. Select the ACs, choose **Read AC status**, then **Save and restart**. Offline ACs can be saved. Entries without credentials remain pending. Re-enroll to refresh them. Saving merges by device ID. Cancelling leaves saved ACs unchanged.
-4. Open [Status](http://midea-aux-guard.local/) and expand an AC. Times are based on browser time and board uptime. First contact sets a baseline. Recent power, temperature and confirmed shutoff events reset on reboot.
-
-Hold **BOOT** while powered and release after **3–5 seconds** to reopen Meiju setup, or **10–60 seconds** to factory-reset saved Wi-Fi and ACs. The full portal remembers one Wi-Fi network. Use ESPHome `wifi.networks` in a private YAML configuration for multiple networks.
-
-## Verify control
-
-Start heating with the remote, then check the auxiliary heat setting in Meiju and the board's confirmation count. Check the target temperature, fan, swing and any countdown. The field `aux_heating` indicates the enable setting. It cannot tell you how much power the heater is drawing.
-
-The board discovers ACs every 45 seconds and follows their IDs across address changes. Notifications trigger a fresh query, with a 30-second fallback. Only a powered-on AC reporting heat mode and auxiliary heat enabled qualifies. The explicit off frame carries current settings and timer fields. Active timers can delay a write and imminent shutdown prevents one. Each attempt requires a fresh readback. Only matching settings, preserved timers and disabled auxiliary heat count as success. A mismatch stops retries. At most two attempts are made per continuous eligible state. The protocol cannot exclude a concurrent change made between reading and writing.
-
-## Updates and privacy
-
-Keep the same node key and partition layout. Use `aux-guard-mini.local` for minimal, or the current LAN IP. Check the new slot and build at `/status` on the full version after reboot. Allow 45 seconds for boot validation. Recover by USB if the key is lost. This branch uses only native ESPHome OTA and produces private device-specific binaries.
-
-```sh
-.venv/bin/esphome compile "$NODE"
-.venv/bin/esphome upload "$NODE" --device midea-aux-guard.local
-```
-
-- Both builds embed the API and OTA key in plaintext flash. Minimal also embeds Wi-Fi and AC credentials. The full portal stores Wi-Fi in ESPHome preferences and AC IDs, names, rooms and credential pairs in `midea_guard/devices` in unencrypted NVS. A factory reset leaves compiled secrets in both app slots. Erase the entire chip before transfer.
-- Keep `secrets.yaml`, generated sources, binaries, backups and build caches private. Limit local access, protect backups, use unique keys and avoid verbose logs. Never publish personalized firmware. Physical flash access can expose these values.
-- Status is readable without login and includes room names and activity. The hotspot and setup HTTP traffic are unencrypted. Nearby clients may see Wi-Fi credentials and other LAN clients may access setup during enrollment. Use a trusted network. The browser processes the Meiju password. The board relays setup requests over HTTPS, without persisting the account, password or cloud session. Routine control stays local.
+All entities are optional. [minimal.yaml](minimal.yaml) also exposes `room_temperature`, `target_temperature` and `last_aux_off`, a text value in seconds since boot at the last confirmed shutoff. Current readings become unavailable offline. The default entity refresh is 5 seconds. It does not trigger LAN queries. In a custom dashboard build use `monitors:` instead of `devices:` with just `device_id` and the desired entities. Profiles come from the board.
 
 ## Offline checks
 

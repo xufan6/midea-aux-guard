@@ -2,6 +2,7 @@
 #ifdef USE_AUX_GUARD_DASHBOARD
 #include "guard.h"
 #include "guard_storage.h"
+#include "firmware.h"
 #include "ac_activity.h"
 #include "portal_helpers.h"
 #include "cloud_client.h"
@@ -176,6 +177,7 @@ esp_err_t local_status(httpd_req_t *request) {
                   "\nchip_temp_c=%s\nwifi_rssi_dbm=%s\nuptime_s=%" PRId64 "\nheap_internal_free_bytes=%" PRIu32,
                   temperature, signal, esp_timer_get_time() / 1'000'000, esp_get_free_internal_heap_size());
     body += snapshot;
+    body += firmware::status();
     httpd_resp_set_type(request, "text/plain; charset=utf-8");
     httpd_resp_set_hdr(request, "Cache-Control", "no-store");
     return httpd_resp_sendstr(request, body.c_str());
@@ -301,7 +303,8 @@ class Dashboard final : public AsyncWebHandler {
         if (request->method() == HTTP_GET)
             return path == "/" || path == "/status" || path == "/setup" || path == "/networks" || on_ap(req);
         return request->method() == HTTP_POST &&
-               (path == "/rescan" || path == "/join" || path == "/session" || path == "/verify" || path == "/commit" ||
+               (path == "/firmware/check" || path == "/firmware/install" ||
+                path == "/rescan" || path == "/join" || path == "/session" || path == "/verify" || path == "/commit" ||
                 path == "/cancel" || path.starts_with("/cloud/"));
     }
 
@@ -343,6 +346,10 @@ class Dashboard final : public AsyncWebHandler {
         }
         std::string body;
         body.swap(body_);
+        if (path == "/firmware/check" || path == "/firmware/install") {
+            if (ap) return request->send(403);
+            return firmware::command(req, body);
+        }
         char header[8]{};
         if (httpd_req_get_hdr_value_str(req, "X-Setup", header, sizeof(header)) != ESP_OK ||
             std::strcmp(header, ap ? "wifi" : "lan") != 0 || (path == "/join" || path == "/rescan") != ap)
@@ -388,6 +395,7 @@ Dashboard dashboard;
 }  // namespace
 
 void Guard::open_enrollment() {
+    firmware::close_upload();
     if (::network.address) setup_until = seconds() + 600;
 }
 
@@ -418,11 +426,27 @@ void Guard::start_dashboard_() {
         ESP_LOGW("guard", "Invalid AC profiles. Re-enroll using Meiju.");
     }
     auto *base = web_server_base::global_web_server_base;
+    firmware::init(this, firmware_update_, &work_pending);
     base->add_handler(&dashboard);
     base->init();
+    // ESPHome owns GET, POST and OPTIONS. IDF's wildcard matcher accepts every
+    // path for a registered method, so verify the entire URI before reading.
+    const httpd_uri_t upload_route{
+        .uri = "/firmware/upload",
+        .method = HTTP_PUT,
+        .handler = [](httpd_req_t *req) -> esp_err_t {
+            if (std::strcmp(req->uri, "/firmware/upload") != 0 || !on_station(req) || hotspot_open)
+                return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Unavailable");
+            return firmware::upload(req);
+        },
+    };
+    auto server = base->get_server()->get_server();
+    if (!server || httpd_register_uri_handler(server, &upload_route) != ESP_OK)
+        ESP_LOGE("guard", "Manual updates unavailable");
     this->set_interval("guard-setup", 1000, [first = appliances_.empty()]() mutable {
         auto *wifi = wifi::global_wifi_component;
         bool ap = wifi->is_ap_active();
+        firmware::tick(ap);
         if (ap && !hotspot_open.exchange(true)) {
             xTaskCreate(captive_dns, "guard-dns", 4096, nullptr, 3, nullptr);
             if (!wifi->has_sta()) wifi->start_scanning();

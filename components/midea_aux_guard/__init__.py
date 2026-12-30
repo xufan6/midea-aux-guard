@@ -8,6 +8,7 @@ from esphome.components import binary_sensor, esp32, sensor, socket, text_sensor
 import esphome.config_validation as cv
 from esphome.const import CONF_ID, ENTITY_CATEGORY_DIAGNOSTIC, STATE_CLASS_MEASUREMENT
 from esphome.core import CORE
+from esphome.components.http_request.update import HttpRequestUpdate
 
 DEPENDENCIES = ["esp32", "wifi"]
 guard_ns = cg.esphome_ns.namespace("midea_aux_guard")
@@ -59,6 +60,8 @@ COUNT = sensor.sensor_schema(accuracy_decimals=0, entity_category=ENTITY_CATEGOR
 
 
 def validate(config):
+    if config["dashboard"] != ("firmware_update" in config):
+        raise cv.Invalid("The dashboard requires its own HTTP firmware update entity.")
     entries = config["monitors"] if config["dashboard"] else config["devices"]
     if config["dashboard"] and config["devices"]:
         raise cv.Invalid("Dashboard mode uses board profiles. Use monitors for entities.")
@@ -79,6 +82,7 @@ CONFIG_SCHEMA = cv.All(
     cv.Schema({
         cv.GenerateID(): cv.declare_id(Guard),
         cv.Optional("dashboard", default=False): cv.boolean,
+        cv.Optional("firmware_update"): cv.use_id(HttpRequestUpdate),
         cv.Optional("devices", default=[]): cv.All(cv.ensure_list(DEVICE), cv.Length(max=8)),
         cv.Optional("monitors", default=[]): cv.All(cv.ensure_list(cv.Schema(ENTITIES)), cv.Length(max=8)),
         cv.Optional("online"): COUNT,
@@ -117,6 +121,8 @@ async def to_code(config):
     esp32.add_idf_sdkconfig_option("CONFIG_MBEDTLS_MD5_C", True)
     if config["dashboard"]:
         add_dashboard()
+        updater = await cg.get_variable(config["firmware_update"])
+        cg.add(var.set_firmware_update(updater))
     if "online" in config:
         cg.add(var.set_online(await sensor.new_sensor(config["online"])))
     if "confirmed_shutoffs" in config:

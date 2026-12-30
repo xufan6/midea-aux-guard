@@ -23,9 +23,28 @@ wifi:
 provisioning:
   timeout: 5min
 
+# The controller only contacts this source on explicit request.
+http_request:
+  verify_ssl: true
+  follow_redirects: false
+  timeout: 12s
+  buffer_size_rx: 2048
+
+ota:
+  - platform: http_request
+
+update:
+  - platform: http_request
+    id: guard_update
+    name: Aux Guard firmware
+    internal: true
+    source: https://xufan6.github.io/midea-aux-guard/firmware/manifest.json
+    update_interval: never
+
 midea_aux_guard:
   id: guard
   dashboard: true
+  firmware_update: guard_update
   online:
     name: Online ACs
   confirmed_shutoffs:
@@ -48,6 +67,10 @@ binary_sensor:
     filters:
       - delayed_on_off: 40ms
     on_click:
+      - min_length: 80ms
+        max_length: 1s
+        then:
+          - lambda: id(guard).allow_upload();
       - min_length: 3s
         max_length: 5s
         then:

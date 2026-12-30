@@ -6,6 +6,8 @@
 #include "esphome/components/sensor/sensor.h"
 #include "esphome/components/text_sensor/text_sensor.h"
 
+namespace esphome::http_request { class HttpRequestUpdate; }
+
 namespace esphome::midea_aux_guard {
 
 struct Readings {
@@ -31,6 +33,9 @@ class Guard final : public PollingComponent {
   void set_target_temperature(uint64_t id, sensor::Sensor *s) { readings_(id).target = s; }
   void set_last_aux_off(uint64_t id, text_sensor::TextSensor *s) { readings_(id).last = s; }
 #ifdef USE_AUX_GUARD_DASHBOARD
+  void set_firmware_update(http_request::HttpRequestUpdate *value) { firmware_update_ = value; }
+  void allow_upload();
+  void run_update(int64_t epoch);
   void open_enrollment();
   void rescan();
   void configure_wifi(std::string ssid, std::string password);
@@ -39,6 +44,7 @@ class Guard final : public PollingComponent {
 
  private:
 #ifdef USE_AUX_GUARD_DASHBOARD
+  http_request::HttpRequestUpdate *firmware_update_{nullptr};
   void start_dashboard_();
 #endif
   Readings &readings_(uint64_t id);

@@ -1,4 +1,4 @@
-# Shared by both S3 examples. The native API is optional, see README.
+# ESP32-S3 hardware and runtime shared by the controller and the YAML example.
 esp32:
   board: esp32-s3-devkitc-1
   flash_size: 4MB
@@ -20,16 +20,6 @@ esp32:
 logger:
   level: WARN
   baud_rate: 0
-
-api:
-  encryption:
-    key: !secret node_key
-  reboot_timeout: 0s
-
-ota:
-  - platform: esphome
-    encryption:
-      key: !secret node_key
 
 safe_mode:
   boot_is_good_after: 45s

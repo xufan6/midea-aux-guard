@@ -42,6 +42,16 @@ small{display:block;font-weight:400}
 #message:not(:empty){margin-bottom:16px;overflow-wrap:anywhere;color:#975119}
 .ok{color:var(--accent)}.pending{color:#975119}
 footer{margin-top:24px;text-align:center;font-size:13px;color:var(--dim)}
+#firmware{margin-top:14px;padding:14px 18px}
+#firmware h2{margin:0}
+#firmware .row{padding:2px 0;flex-wrap:wrap}
+#firmware button:disabled{cursor:default;opacity:.48}
+#install,#send{padding:9px 14px;border-radius:10px;background:var(--accent);color:white}
+#manual{margin-top:10px;padding-top:12px;border-top:1px solid var(--line)}
+#manual small,#updateResult:not(:empty),#release:not(:empty){margin-top:8px}
+#manual input{display:block;width:100%;min-width:0;margin:14px 0;font:inherit;font-size:14px}
+#manual input::file-selector-button{padding:7px 10px}
+#window{color:var(--ink);font-weight:600}
 [hidden]{display:none!important}
 </style>
 <main>
@@ -56,11 +66,24 @@ footer{margin-top:24px;text-align:center;font-size:13px;color:var(--dim)}
     <h2>Saved air conditioners</h2><section id="units"></section>
     <p class="hint" id="notes"></p>
     <h2>Controller</h2><section id="board"></section>
+    <section id="firmware" hidden>
+      <div class="row"><h2>Firmware updates</h2><button id="check">Check for updates</button></div>
+      <div id="release" role="status"></div>
+      <button id="install" hidden>Install</button>
+      <details id="manual">
+        <summary>Upload an OTA file</summary>
+        <small id="window"></small>
+        <small>Any device on this LAN could upload while open. Custom firmware can read your Wi-Fi and AC credentials.</small>
+        <input aria-label="ESP32-S3 OTA application" type="file" id="image" accept=".bin">
+        <button id="send" disabled>Upload and restart</button>
+      </details>
+      <p role="status" id="updateResult"></p>
+    </section>
     <details id="help">
       <summary>Wi-Fi, updates and reset</summary>
       <p>To add or refresh ACs, hold BOOT for 3–5 seconds, release, then open <a href="/setup">Meiju setup</a> within 10 minutes.</p>
-      <p>Update over encrypted ESPHome OTA with your private node configuration.</p>
-      <p>Hold BOOT for 10–60 seconds and release to erase saved Wi-Fi and AC profiles. Secrets built into firmware remain.</p>
+      <p>Official updates use HTTPS. For manual updates, choose a trusted S3 OTA application and tap BOOT once.</p>
+      <p>Hold BOOT for 10–60 seconds and release to erase saved Wi-Fi and AC profiles.</p>
     </details>
     <footer id="version"></footer>
   </div>
@@ -214,7 +237,8 @@ async function refresh() {
     el('board').replaceChildren();
     row('board','Firmware','v'+state.version+' · '+state.slot);
     row('board','Runtime','ESPHome');
-    row('board','OTA updates','Encrypted ESPHome');
+    renderUpdate(state);
+    if(el('manual').open||state.updates==='checking')delay=2000;
     row('board','Credential storage','Plaintext in flash');
     const mins = Math.floor(Number(state.uptime_s)/60);
     row('board','Uptime', mins < 1 ? state.uptime_s+' s' : (mins>=60?Math.floor(mins/60)+' h ':'')+mins%60+' min');
@@ -235,6 +259,7 @@ async function refresh() {
     if(!document.hidden)timerId=setTimeout(refresh,delay);
   }
 }
+/* update controls */
 el('refresh').onclick = refresh;
 document.addEventListener('visibilitychange',()=>{
   clearTimeout(timerId);

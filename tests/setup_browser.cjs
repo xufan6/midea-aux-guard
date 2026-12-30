@@ -236,10 +236,60 @@ async function activityPage(browser) {
 }
 
 
+async function updates(browser) {
+  const page = await browser.newPage({viewport:{width:320,height:760}});
+  page.setDefaultTimeout(8000);
+  let seconds=0, state='idle', checks=0, confirms=0;
+  const unexpected=[];
+  page.on('dialog', async d=>{confirms++; await d.dismiss();});
+  await page.route('**/*', route=>{
+    const r=route.request(), url=r.url();
+    if(url===lan+'/') return route.fulfill({body:source('status.html'),contentType:'text/html',
+      headers:{'Content-Security-Policy':policy}});
+    if(url===lan+'/status' && r.method()==='GET') return route.fulfill({
+      body:before+' updates='+state+' upload_s='+seconds+' latest=0.4.1'
+    });
+    if(url===lan+'/firmware/check' && r.method()==='POST' && /^\d{10}$/.test(r.postData())
+       && r.headers()['x-aux-guard']==='update'){
+      state='available';checks++;return route.fulfill({body:'OK'});
+    }
+    unexpected.push(r.method()+' '+url);return route.abort();
+  });
+  await page.goto(lan+'/');
+  await page.click('#manual summary');
+  const file=Buffer.alloc(320);
+  file[0]=0xe9;file[12]=9;file[23]=1;file.writeUInt32LE(0xabcd5432,32);
+  const select=()=>page.setInputFiles('#image',{name:'test.ota.bin',mimeType:'application/octet-stream',buffer:file});
+  await select();
+  await page.getByText('Locked',{exact:false}).waitFor();
+  assert(await page.locator('#send').isDisabled());
+  await page.click('#check');
+  await page.locator('#install:enabled').waitFor();
+  await page.click('#install'); // dismiss, no request
+  assert.equal(checks,1);
+  seconds=600;
+  await page.click('#refresh');
+  await page.locator('#send:enabled').waitFor();
+  assert(await page.locator('#window').innerText().then(s=>s.includes('One upload')));
+  await page.click('#send'); // dismiss, no upload
+  assert.equal(confirms,2);
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  file[12]=0;
+  await select();
+  await page.getByText('Select an ESP32-S3 OTA application',{exact:false}).waitFor();
+  assert(await page.locator('#send').isDisabled());
+  seconds=0;
+  await page.click('#refresh');
+  await page.getByText('Locked',{exact:false}).waitFor();
+  assert.deepEqual(unexpected,[]);
+  await page.close();
+  console.log('PASS update check, cancellation, physical gate display, wrong chip and mobile width');
+}
+
 (async()=>{
     const browser=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{});
     try {
-        await Promise.all([join(browser),activityPage(browser)]);
+        await Promise.all([join(browser),activityPage(browser),updates(browser)]);
         for(const group of [['login','expired-session','limit','cancel'],['full','storage','late-review'],['offline','expired','same-suffix']])
             await Promise.all(group.map(s=>enrollment(browser,s,s==='offline'?1024:360)));
     } finally { await browser.close(); }

@@ -26,7 +26,8 @@ def prepare():
     join = (root / "join.template.html").read_text()
     join = join.replace("/* setup styles */", (root / "setup.css").read_text())
     (root / "join.html").write_text(join.replace("/* setup helpers */", (root / "setup.js").read_text()))
-    (root / "status.html").write_text((root / "index.html").read_text())
+    status = (root / "index.html").read_text().replace("/* update controls */", (root / "updates.js").read_text())
+    (root / "status.html").write_text(status)
     print("Built the offline enrollment page. No device or user profiles were read.")
 
 

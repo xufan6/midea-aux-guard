@@ -24,6 +24,9 @@ class FirmwareTests(unittest.TestCase):
     def test_setup_portal(self):
         self.compile_and_run("test_portal.cpp")
 
+    def test_update_policy(self):
+        self.compile_and_run("test_update_policy.cpp")
+
     def compile_and_run(self, filename):
         root = Path(__file__).resolve().parents[1]
         compiler = os.environ.get("CXX", "c++")
