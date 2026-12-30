@@ -1,122 +1,139 @@
-"""LAN-only Midea AC guard, with optional standalone S3 provisioning services."""
+"""ESPHome LAN controller for Midea V3 ACs."""
 
 from pathlib import Path
+import re
 
 import esphome.codegen as cg
-from esphome.components import esp32, sensor, socket
+from esphome.components import binary_sensor, esp32, sensor, socket, text_sensor
 import esphome.config_validation as cv
-import esphome.final_validate as fv
 from esphome.const import CONF_ID, ENTITY_CATEGORY_DIAGNOSTIC, STATE_CLASS_MEASUREMENT
 from esphome.core import CORE
 
-DEPENDENCIES = ["esp32"]
-AUTO_LOAD = ["sensor"]
+DEPENDENCIES = ["esp32", "wifi"]
 guard_ns = cg.esphome_ns.namespace("midea_aux_guard")
 Guard = guard_ns.class_("Guard", cg.PollingComponent)
 
-CONF_STANDALONE = "standalone"
-CONF_ONLINE = "online"
-CONF_CONFIRMED = "confirmed_shutoffs"
 
-CONFIG_SCHEMA = cv.Schema(
-    {
-        cv.GenerateID(): cv.declare_id(Guard),
-        cv.Optional(CONF_STANDALONE, default=False): cv.boolean,
-        cv.Optional(CONF_ONLINE): sensor.sensor_schema(
-            accuracy_decimals=0, entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
-            state_class=STATE_CLASS_MEASUREMENT,
-        ),
-        cv.Optional(CONF_CONFIRMED): sensor.sensor_schema(
-            accuracy_decimals=0, entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
-        ),
-    }
-).extend(cv.polling_component_schema("5s"))
+def AUTO_LOAD(config):
+    components = ["sensor", "binary_sensor", "text_sensor"]
+    if config.get("dashboard"):
+        components.append("web_server_base")
+    return components
+
+
+def hex_credential(size):
+    def validate(value):
+        if not isinstance(value, str) or not re.fullmatch(rf"[0-9a-fA-F]{{{size}}}", value):
+            raise cv.Invalid(f"Expected {size} hexadecimal characters in a quoted string.")
+        return value
+
+    return cv.sensitive(validate)
+
+
+def device_id(value):
+    value = str(value)
+    if not re.fullmatch(r"[0-9]{1,15}", value) or not 0 < int(value) < 2**48:
+        raise cv.Invalid("Expected a positive decimal 48-bit AC ID.")
+    return value
+
+
+PAIR = cv.Schema({
+    cv.Required("token"): hex_credential(128),
+    cv.Required("key"): hex_credential(64),
+})
+TEMP = sensor.sensor_schema(unit_of_measurement="°C", accuracy_decimals=1,
+                            device_class="temperature", state_class=STATE_CLASS_MEASUREMENT)
+ENTITIES = {
+    cv.Required("device_id"): cv.sensitive(device_id),
+    cv.Optional("power"): binary_sensor.binary_sensor_schema(),
+    cv.Optional("aux_heating"): binary_sensor.binary_sensor_schema(),
+    cv.Optional("room_temperature"): TEMP,
+    cv.Optional("target_temperature"): TEMP,
+    cv.Optional("last_aux_off"): text_sensor.text_sensor_schema(),
+}
+DEVICE = PAIR.extend({
+    **ENTITIES,
+    cv.Optional("additional_credentials", default=[]): cv.All(cv.ensure_list(PAIR), cv.Length(max=3)),
+})
+COUNT = sensor.sensor_schema(accuracy_decimals=0, entity_category=ENTITY_CATEGORY_DIAGNOSTIC)
 
 
 def validate(config):
-    if not CORE.using_toolchain_esp_idf:
-        raise cv.Invalid("Use the native esp-idf toolchain.")
-    full = fv.full_config.get()
-    if config[CONF_STANDALONE]:
-        if esp32.get_esp32_variant() != esp32.VARIANT_ESP32S3 or full["esp32"]["flash_size"] != "4MB":
-            raise cv.Invalid("Standalone mode requires an ESP32-S3 with 4 MB flash.")
-        layout = full["esp32"].get("partitions")
-        reference = Path(__file__).resolve().parents[2] / "partitions.csv"
-        if not layout or not reference.is_file() or Path(layout).read_text() != reference.read_text():
-            raise cv.Invalid("Use the Aux Guard partitions.csv to preserve settings and OTA slots.")
-        if "project" not in full["esphome"]:
-            raise cv.Invalid("Specify the firmware version under esphome.project.")
-        if CORE.name != "midea_aux_guard":
-            raise cv.Invalid("Standalone OTA requires the midea_aux_guard application name.")
-        for key in ("wifi", "ethernet", "web_server", "ota", "logger", "safe_mode"):
-            if key in full:
-                raise cv.Invalid(f"Standalone Aux Guard owns the {key} service.")
-    elif "wifi" not in full:
-        raise cv.Invalid("Provide ESPHome Wi-Fi or select standalone mode.")
-    # Eight V3 connections and one UDP discovery socket. Account for other
-    # ESPHome components in shared mode instead of forcing a global limit.
-    socket.consume_sockets(8, "midea_aux_guard")(config)
+    entries = config["monitors"] if config["dashboard"] else config["devices"]
+    if config["dashboard"] and config["devices"]:
+        raise cv.Invalid("Dashboard mode uses board profiles. Use monitors for entities.")
+    if not config["dashboard"] and (not entries or config["monitors"]):
+        raise cv.Invalid("Provide devices with credentials, or enable the dashboard.")
+    if len({int(d["device_id"]) for d in entries}) != len(entries):
+        raise cv.Invalid("Each AC ID may appear only once.")
+    socket.consume_sockets(8 if config["dashboard"] else len(entries), "midea_aux_guard")(config)
     socket.consume_sockets(1, "midea_aux_guard", socket.SocketType.UDP)(config)
-    if config[CONF_STANDALONE]:
-        # Two HTTP servers, their control sockets and OTA discovery.
-        socket.consume_sockets(6, "guard_services")(config)
-        socket.consume_sockets(2, "guard_services", socket.SocketType.TCP_LISTEN)(config)
-        socket.consume_sockets(3, "guard_services", socket.SocketType.UDP)(config)
+    if config["dashboard"]:
+        from esphome.components import web_server_base
+        web_server_base.consume_captive_dns_sockets(config, "guard_setup")
+        socket.consume_sockets(1, "guard_cloud")(config)
     return config
 
 
-FINAL_VALIDATE_SCHEMA = validate
+CONFIG_SCHEMA = cv.All(
+    cv.Schema({
+        cv.GenerateID(): cv.declare_id(Guard),
+        cv.Optional("dashboard", default=False): cv.boolean,
+        cv.Optional("devices", default=[]): cv.All(cv.ensure_list(DEVICE), cv.Length(max=8)),
+        cv.Optional("monitors", default=[]): cv.All(cv.ensure_list(cv.Schema(ENTITIES)), cv.Length(max=8)),
+        cv.Optional("online"): COUNT,
+        cv.Optional("confirmed_shutoffs"): COUNT,
+    }).extend(cv.polling_component_schema("5s")),
+    validate,
+)
 
 
-def add_standalone():
-    # Only the full application needs the setup UI, USB and update servers.
-    esp32.request_wifi(ap=True)
+def add_dashboard():
+    if not CORE.using_toolchain_esp_idf:
+        raise cv.Invalid("The dashboard requires the native ESP-IDF toolchain.")
+    from esphome.components import wifi
+    wifi.request_wifi_scan_results()
+    wifi.request_wifi_scan_results_lock()
     esp32.request_tls()
-    esp32.require_mbedtls_tls_server()
     esp32.require_full_certificate_bundle()
     esp32.require_mbedtls_sha512()
-    esp32.require_vfs_termios()
+    esp32.include_builtin_idf_component("esp_http_client")
+    esp32.include_builtin_idf_component("esp_driver_tsens")
+    esp32.add_idf_sdkconfig_option("CONFIG_MBEDTLS_HAVE_TIME_DATE", True)
+    cg.add_define("USE_AUX_GUARD_DASHBOARD")
     root = Path(__file__).resolve().parents[2] / "main"
-    pages = ("join.html", "enroll.html", "status.html")
-    for name in (*pages, "main.cpp", "portal.inc", "update.inc", "cloud_client.h",
-                 "ota_identity.h", "portal_helpers.h", "reset_button.h"):
-        if not (root / name).is_file():
-            raise cv.Invalid("Run python tools/prepare_web.py in the Aux Guard repository first.")
-        esp32.add_extra_build_file(f"guard/{name}", root / name)
-    esp32.add_src_cmake(
-        'set(GUARD_DIR "${PROJECT_DIR}/guard")\n'
-        'target_sources(${COMPONENT_LIB} PRIVATE "${GUARD_DIR}/main.cpp")\n'
-        'target_include_directories(${COMPONENT_LIB} PRIVATE '
-        '"${CMAKE_CURRENT_SOURCE_DIR}/esphome/components/midea_aux_guard")\n'
-        'target_compile_definitions(${COMPONENT_LIB} PRIVATE AUX_GUARD_ESPHOME)\n'
-        + "\n".join(
-            f'target_add_binary_data(${{COMPONENT_LIB}} "${{GUARD_DIR}}/{page}" TEXT)'
-            for page in pages
-        )
-    )
-    for component in ("app_update", "esp_driver_gpio", "esp_driver_tsens",
-                      "esp_driver_usb_serial_jtag", "esp_https_server", "esp_http_client",
-                      "esp_http_server", "esp_pm", "esp_wifi"):
-        esp32.include_builtin_idf_component(component)
-    for option in ("LWIP_DHCPS", "ESP_HTTPS_SERVER_ENABLE", "MBEDTLS_X509_CREATE_C",
-                   "MBEDTLS_X509_CRT_WRITE_C", "MBEDTLS_CERTIFICATE_BUNDLE",
-                   "MBEDTLS_SSL_PROTO_TLS1_2", "MBEDTLS_HAVE_TIME_DATE",
-                   "APP_PROJECT_VER_FROM_CONFIG", "BOOTLOADER_APP_ROLLBACK_ENABLE"):
-        esp32.add_idf_sdkconfig_option(f"CONFIG_{option}", True)
-    esp32.add_idf_sdkconfig_option("CONFIG_APP_PROJECT_VER", CORE.config["esphome"]["project"]["version"])
-    # Let the application verify its saved configuration and workers before accepting an OTA.
-    cg.add_define("USE_OTA_ROLLBACK")
-    cg.add_define("USE_AUX_GUARD_STANDALONE")
+    for page in ("join.html", "enroll.html", "status.html"):
+        if not (root / page).is_file():
+            raise cv.Invalid("Run python tools/prepare_web.py before compiling the dashboard.")
+        esp32.add_extra_build_file(page, root / page)
+        esp32.add_src_cmake(f'target_add_binary_data(${{COMPONENT_LIB}} "${{PROJECT_DIR}}/{page}" TEXT)')
 
 
 async def to_code(config):
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
     esp32.require_vfs_select()
+    esp32.include_builtin_idf_component("esp_pm")
     esp32.add_idf_sdkconfig_option("CONFIG_MBEDTLS_MD5_C", True)
-    if config[CONF_STANDALONE]:
-        add_standalone()
-    if CONF_ONLINE in config:
-        cg.add(var.set_online(await sensor.new_sensor(config[CONF_ONLINE])))
-    if CONF_CONFIRMED in config:
-        cg.add(var.set_confirmed_shutoffs(await sensor.new_sensor(config[CONF_CONFIRMED])))
+    if config["dashboard"]:
+        add_dashboard()
+    if "online" in config:
+        cg.add(var.set_online(await sensor.new_sensor(config["online"])))
+    if "confirmed_shutoffs" in config:
+        cg.add(var.set_confirmed_shutoffs(await sensor.new_sensor(config["confirmed_shutoffs"])))
+    for item in config["devices"] + config["monitors"]:
+        ac_id = int(item["device_id"])
+        if "token" in item:
+            pairs = [item, *item["additional_credentials"]]
+            raw = b"".join(bytes.fromhex(p["token"] + p["key"]) for p in pairs)
+            data = cg.shared_progmem_array("guard_credentials", cg.uint8, list(raw))
+            cg.add(var.add_device(ac_id, data, len(pairs)))
+        for key, make in (
+            ("power", binary_sensor.new_binary_sensor),
+            ("aux_heating", binary_sensor.new_binary_sensor),
+            ("room_temperature", sensor.new_sensor),
+            ("target_temperature", sensor.new_sensor),
+            ("last_aux_off", text_sensor.new_text_sensor),
+        ):
+            if key in item:
+                cg.add(getattr(var, f"set_{key}")(ac_id, await make(item[key])))

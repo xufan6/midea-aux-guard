@@ -15,7 +15,7 @@ inline int nvs_open(const char *name, int mode, nvs_handle_t *handle) {
     return ESP_OK;
 }
 inline int nvs_get_blob(nvs_handle_t, const char *key, void *out, size_t *len) {
-    assert(opened && std::strcmp(key, "setup") == 0);
+    assert(opened && std::strcmp(key, "devices") == 0);
     if (record.empty() || (out && fail_read)) return 1;
     if (out) {
         assert(*len == record.size());

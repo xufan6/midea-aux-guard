@@ -38,15 +38,6 @@
 </div>
 <button hidden id="cancel">Cancel setup</button>
 <section hidden id="done">
-  <div hidden id="update">
-    <label for="otaCode">OTA update code</label>
-    <small>Save this code privately. Anyone on your network with the code can update this board.</small>
-    <textarea id="otaCode" rows="5" readonly autocomplete="off" spellcheck="false" autocapitalize="none"></textarea>
-    <button id="copyCode">Copy code</button>
-    <small id="copyResult" role="status"></small>
-    <button class="secondary" id="skipCode">Skip for now</button>
-  </div>
-  <small id="recover" hidden>Lost the code? Connect by USB and run <code>python board.py ota-code</code>.</small>
   <p id="result" role="status"></p>
   <p id="reconnect" class="hint"></p>
   <a id="dashboard" href="/" hidden>View controller status</a>

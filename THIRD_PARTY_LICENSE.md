@@ -1,7 +1,5 @@
 # Third-party notices
 
-The USB installer on GitHub Pages uses [ESP Web Tools 10.5.2](https://www.npmjs.com/package/esp-web-tools/v/10.5.2). The site includes its Apache 2.0 license. The firmware does not include this installer.
-
 The browser client includes the core, MD5, SHA-256 and HMAC modules of [CryptoJS 4.2.0](https://www.npmjs.com/package/crypto-js/v/4.2.0). The [MIT license](main/vendor/CryptoJS-LICENSE.md) is included in the generated page.
 
 The following MIT notice applies to the protocol implementation adapted from

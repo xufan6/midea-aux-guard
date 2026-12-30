@@ -19,15 +19,6 @@ static std::vector<uint8_t> question(std::string name, unsigned type=1) {
 }
 
 int main() {
-    // A review started at 590 s may finish at 709 s, but cannot start another one.
-    assert(can_submit("/verify", 590, 600, 0));
-    for (auto path : {"/verify", "/session", "/cloud/login"})
-        assert(!can_submit(path, 600, 600, 710));
-    for (auto path : {"/commit", "/cancel"}) {
-        assert(can_submit(path, 709, 600, 710));
-        assert(!can_submit(path, 710, 600, 710));
-        assert(!can_submit(path, 600, 600, 0));
-    }
     for (auto name : {"CAPTIVE.apple.com","connectivitycheck.gstatic.com","www.msftconnecttest.com"}) {
         auto q=question(name);
         const auto len=q.size();

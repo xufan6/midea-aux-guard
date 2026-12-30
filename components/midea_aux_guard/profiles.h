@@ -6,23 +6,7 @@
 #include <cstring>
 #include <utility>
 
-inline constexpr unsigned max_networks = 8;
 inline constexpr unsigned max_credentials = 4;
-struct Wifi {
-    std::string ssid;
-    std::string password;
-};
-
-// Only reorder the staged list. Cancelling setup keeps the saved order.
-inline bool prefer_wifi(std::vector<Wifi> &list, const Wifi &wifi) {
-    auto it = std::find_if(list.begin(), list.end(), [&](const Wifi &w) {
-        return w.ssid == wifi.ssid && w.password == wifi.password;
-    });
-    if (it != list.end()) std::rotate(list.begin(), it, it + 1);
-    else if (list.size() >= max_networks) return false;
-    else list.insert(list.begin(), wifi);
-    return true;
-}
 
 class Reader {
 public:

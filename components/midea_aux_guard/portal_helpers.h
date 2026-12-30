@@ -8,11 +8,6 @@
 #include <vector>
 
 namespace portal {
-// A pending review may finish, but cannot extend the window for new requests.
-inline bool can_submit(const std::string &path, int64_t now, int64_t expires, int64_t confirm_by) {
-    return now < expires || (now < confirm_by && (path == "/commit" || path == "/cancel"));
-}
-
 // The setup AP has no upstream DNS. Only answer system portal checks.
 inline bool probe_name(const std::string &host) {
     for (auto name : {"captive.apple.com", "www.apple.com", "www.appleiphonecell.com",

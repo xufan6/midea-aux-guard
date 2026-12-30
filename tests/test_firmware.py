@@ -24,13 +24,10 @@ class FirmwareTests(unittest.TestCase):
     def test_setup_portal(self):
         self.compile_and_run("test_portal.cpp")
 
-    def test_reset_button(self):
-        self.compile_and_run("test_reset_button.cpp")
-
     def compile_and_run(self, filename):
         root = Path(__file__).resolve().parents[1]
         compiler = os.environ.get("CXX", "c++")
-        flags = ["-std=c++17", "-Wall", "-Wextra", "-Imain", "-Itests/stubs", "-Icomponents/midea_aux_guard"]
+        flags = ["-std=c++17", "-Wall", "-Wextra", "-Itests/stubs", "-Icomponents/midea_aux_guard"]
         if sys.platform == "darwin" and compiler == "c++":
             # Some Apple Command Line Tools packages only ship libc++ headers inside the SDK.
             sdk = subprocess.check_output(["xcrun", "--show-sdk-path"], text=True).strip()

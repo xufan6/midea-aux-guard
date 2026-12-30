@@ -1,42 +1,58 @@
-# Standalone ESP32-S3 SuperMini, 4 MB flash. No credentials in this build.
+# Phone setup with ESPHome Wi-Fi and a local setup page, then Meiju on the home LAN.
 esphome:
-  name: midea_aux_guard
+  name: midea-aux-guard
   min_version: 2026.12.0
   project:
     name: xufan6.midea_aux_guard
     version: "0.4.0"
 
-esp32:
-  board: esp32-s3-devkitc-1
-  flash_size: 4MB
-  cpu_frequency: 80MHz
-  partitions: partitions.csv
-  toolchain: esp-idf
-  framework:
-    type: esp-idf
-    version: 6.1.1
-    sdkconfig_options:
-      CONFIG_ESPTOOLPY_FLASHMODE_DIO: "y"
-      CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG: "y"
-      CONFIG_USJ_NO_AUTO_LS_ON_CONNECTION: "y"
-      CONFIG_PM_ENABLE: "y"
-      CONFIG_FREERTOS_USE_TICKLESS_IDLE: "y"
-      CONFIG_ESP_MAIN_TASK_STACK_SIZE: "12288"
-      CONFIG_COMPILER_OPTIMIZATION_SIZE: "y"
-      CONFIG_HTTPD_MAX_REQ_HDR_LEN: "4096"
+packages:
+  hardware: !include common.yaml
 
-external_components:
-  - source:
-      type: local
-      path: components
-    components: [midea_aux_guard]
+wifi:
+  id: guard_wifi
+  # Once connected, a later outage must not re-open an unattended setup AP.
+  on_connect:
+    - lambda: id(guard_wifi).set_ap_timeout(0);
+  power_save_mode: LIGHT
+  reboot_timeout: 0s
+  ap:
+    ssid: AuxSetup
+    ap_timeout: 90s
 
-# Aux Guard owns Wi-Fi, USB, setup, Status and authenticated dual-slot OTA.
+provisioning:
+  timeout: 5min
+
 midea_aux_guard:
-  standalone: true
+  id: guard
+  dashboard: true
   online:
     name: Online ACs
-    internal: true
   confirmed_shutoffs:
-    name: Confirmed auxiliary heat shutoffs
+    name: Confirmed shutoffs
+
+button:
+  - platform: factory_reset
+    id: clear_guard
     internal: true
+
+binary_sensor:
+  - platform: gpio
+    internal: true
+    id: boot_key
+    pin:
+      number: GPIO0
+      inverted: true
+      mode: INPUT_PULLUP
+      ignore_strapping_warning: true
+    filters:
+      - delayed_on_off: 40ms
+    on_click:
+      - min_length: 3s
+        max_length: 5s
+        then:
+          - lambda: id(guard).open_enrollment();
+      - min_length: 10s
+        max_length: 60s
+        then:
+          - button.press: clear_guard

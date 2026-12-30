@@ -1,20 +1,6 @@
 #include "profiles.h"
 #include <cassert>
 
-static void test_wifi_priority() {
-    std::vector<Wifi> saved{{"A",""}, {"B",""}};
-    auto trial = saved;
-    assert(prefer_wifi(trial, {"C",""}));
-    assert(trial.front().ssid == "C" && saved.front().ssid == "A");
-    assert(prefer_wifi(trial, trial.back()));
-    assert(trial.size() == 3 && trial[0].ssid == "B" && trial[1].ssid == "C");
-    assert(prefer_wifi(trial, {"B","new-password"}));
-    assert(trial[0].password == "new-password" && trial[1].password.empty());
-    trial.resize(max_networks, {"D",""});
-    assert(!prefer_wifi(trial, {"E",""}));
-    assert(prefer_wifi(trial, {"A",""}) && trial[0].ssid == "A");
-}
-
 static void test_credential_merge() {
     Appliance first{}, second{};
     first.id = 1;
@@ -42,7 +28,6 @@ static void test_credential_merge() {
 }
 
 int main() {
-    test_wifi_priority();
     test_credential_merge();
     Appliance unit{};
     unit.id=7;

@@ -7,127 +7,49 @@ const path = require('node:path');
 const source = file => fs.readFileSync(path.join(__dirname, '..', 'main', file), 'utf8');
 const ap = 'http://192.168.4.1';
 const lan = 'http://192.168.10.50';
-const marker = 'a1'.repeat(16);
 const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
     "frame-ancestors 'none'; form-action 'none'; base-uri 'none'; connect-src 'self'";
 
-async function check(browser, scenario, width) {
-    const context = await browser.newContext({ viewport: { width, height: 800 }, serviceWorkers: 'block' });
-    const popup = ['copy', 'manual', 'closed'].includes(scenario);
-    const errors = [];
-    let session = '', leaves = 0, probes = 0, scans = 0, sessionChecks = 0;
-    await context.addInitScript(fail => {
-        document.execCommand = command => command === 'copy' && !fail;
-    }, scenario === 'manual');
-    await context.route('**/*', async route => {
-        const req = route.request();
-        const headers = req.headers();
-        const url = req.url();
-        const text = (body, extra = {}) => route.fulfill({ body, contentType: 'text/plain', headers: extra });
-        const html = (file, csp) => route.fulfill({
-            body: source(file), contentType: 'text/html; charset=utf-8',
-            headers: { 'Content-Security-Policy': csp, 'Referrer-Policy': 'no-referrer' }
-        });
-        if (url === ap + '/' || url === ap + '/setup')
-            return html('join.html', policy + ' http://*:80/setup-ready');
-        if (url === ap + '/status') return text('wifi=0 ota=0');
-        if (url === ap + '/networks') {
-            scans++;
-            if (scenario === 'retry' && scans === 1) return text('');
-            return text('-62 0 ' + Buffer.from('Test Wi-Fi').toString('hex') + '\n');
+async function join(browser) {
+    const page = await browser.newPage({viewport:{width:320,height:760}});
+    page.setDefaultTimeout(8000);
+    let rescanned=false, attempts=0;
+    await page.route('**/*', async route=>{
+        const req=route.request(), url=req.url();
+        if (url===ap+'/') return route.fulfill({body:source('join.html'),contentType:'text/html',
+            headers:{'Content-Security-Policy':policy}});
+        if (url===ap+'/networks') return route.fulfill({body:rescanned?'-50 0 41\n-40 0 42':'-60 0 42\n-45 0 41'});
+        assert.equal(req.method(),'POST');
+        assert.equal(req.headers()['x-setup'],'wifi');
+        assert.equal(req.headers()['content-type'],'application/octet-stream');
+        if (url===ap+'/rescan') rescanned=true;
+        else {
+            assert.equal(url,ap+'/join');
+            assert.deepEqual(req.postDataBuffer(),Buffer.from([1,66,...Buffer.from('testonly')]));
+            if (++attempts===1) return route.fulfill({status:400});
         }
-        if (url === ap + '/join' && req.method() === 'POST') {
-            session = headers['x-setup'];
-            if (!/^[a-f0-9]{32}$/.test(session) || session === marker) errors.push('Invalid session');
-            return text('OK 192.168.10.50 ' + marker);
-        }
-        if (url === ap + '/leave' && headers['x-setup'] === session) {
-            leaves++;
-            return text('OK');
-        }
-        if (url === lan + '/setup-ready') {
-            probes++;
-            if (req.method() !== 'GET' || req.postData() || headers.cookie || headers.referer ||
-                headers['x-setup'] || headers.origin !== ap || leaves !== 1) errors.push('Unexpected probe');
-            if (scenario === 'slow' && probes < 3) return route.abort();
-            const origin = scenario === 'blocked' ? 'https://example.invalid' : ap;
-            return text(scenario === 'wrong' ? 'b2'.repeat(16) : marker, { 'Access-Control-Allow-Origin': origin });
-        }
-        if (url === lan + '/') return html('enroll.html', policy);
-        if (url === lan + '/session' && req.method() === 'POST' && headers['x-setup'] === 'lan') {
-            sessionChecks++;
-            return text('OK');
-        }
-        errors.push('Unexpected request');
-        return route.abort();
+        return route.fulfill({body:'OK'});
     });
-    async function openTab() {
-        const tab = await context.newPage();
-        tab.setDefaultTimeout(11500);
-        tab.on('pageerror', err => errors.push(err.name));
-        return tab;
-    }
-    let page = await openTab();
-    await page.goto(ap + (popup ? '/setup' : '/'));
-    await page.getByText('1 network found.', { exact: false }).waitFor();
-    assert.equal(scans, scenario === 'retry' ? 2 : 1);
-    assert(await page.locator('#first').isVisible());
-    assert.equal(await page.inputValue('#networks'), '1');
-    if (scenario === 'retry') {
-        await page.setViewportSize({width: 320, height: 265});
-        await page.fill('#pass','bad');
-        await page.click('#join');
-        await page.waitForTimeout(300);
-        assert(await page.evaluate(() => {
-            const msg = document.querySelector('#msg');
-            const rect = msg.getBoundingClientRect();
-            return !!msg.textContent && msg.nextElementSibling.id === 'join' && rect.top >= 0 && rect.bottom <= innerHeight;
-        }));
-    }
-    await page.fill('#pass', 'test-only');
+    await page.goto(ap+'/');
+    const selected=()=>page.locator('#networks option:checked').getAttribute('data-ssid');
+    await page.getByText('Strongest selected.',{exact:false}).waitFor();
+    assert.equal(await selected(),'A');
+    await page.click('#scan');
+    await page.locator('#scan:enabled').waitFor();
+    assert.equal(await selected(),'B');
+    await page.fill('#pass','short');
     await page.click('#join');
-    if (popup) {
-        await page.locator('#copy').waitFor();
-        const backup = await page.locator('#go').getAttribute('href');
-        assert.equal(backup, lan + '/');
-        assert.equal(leaves, 0);
-        const closed = scenario === 'closed' && page.waitForResponse(ap + '/leave');
-        if (scenario !== 'closed') {
-            await page.click('#copy');
-            assert.equal(leaves, 0);
-            const copied = await page.textContent('#copied');
-            assert(copied.includes(scenario === 'manual' ? 'hold' : 'copied'));
-        }
-        await page.click('#leave');
-        if (scenario === 'closed') {
-            await closed;
-            await page.close();
-            page = await openTab();
-            await page.goto(backup);
-        }
-    }
-    if (scenario === 'wrong') {
-        await page.getByText('did not match', { exact: false }).waitFor();
-        assert.equal(sessionChecks, 0);
-        assert(await page.locator('#go').isHidden());
-    } else {
-        if (scenario === 'blocked') {
-            await page.locator('#go').waitFor();
-            assert.equal(sessionChecks, 0);
-            await page.click('#go');
-        }
-        await page.locator('#account').waitFor();
-        assert.equal(sessionChecks, 1);
-        assert.equal(page.url(), lan + '/');
-        assert(await page.locator('#account-help').isVisible());
-        assert(await page.locator('#password-help').isVisible());
-        assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    }
-    assert.deepEqual(errors, []);
-    assert.equal(leaves, 1);
-    if (scenario !== 'closed') assert(probes >= (scenario === 'slow' ? 3 : 1));
-    await context.close();
-    console.log('PASS', scenario, width);
+    await page.getByText('Check your Wi-Fi password.').waitFor();
+    assert.equal(attempts,0);
+    await page.fill('#pass','testonly');
+    await page.click('#join');
+    await page.getByText('Could not save.',{exact:false}).waitFor();
+    await page.click('#join');
+    await page.locator('#next').waitFor();
+    assert.equal(await page.inputValue('#pass'),'');
+    assert.equal(await page.locator('#go').getAttribute('href'),'http://midea-aux-guard.local/setup');
+    await page.close();
+    console.log('PASS Wi-Fi selection, rescan, errors and handoff');
 }
 
 async function enrollment(browser, scenario, width) {
@@ -136,11 +58,6 @@ async function enrollment(browser, scenario, width) {
     const errors = [];
     page.on('pageerror', err => errors.push(err.name));
     const code = 'cd'.repeat(16);
-    const update = 'AG1-' + Buffer.alloc(64, 42).toString('base64url');
-    const initial = scenario.startsWith('code-');
-    if (initial) await page.addInitScript(ok => {
-        document.execCommand = command => command === 'copy' && ok;
-    }, scenario === 'code-copy');
     let checks = 0, commits = 0, reads = 0;
     const rooms = ['Bedroom', 'Study', 'Guest room'].map((roomName, index) => ({
         roomName, applianceList: [{ applianceCode: String(110000000000011 + index*11),
@@ -162,17 +79,19 @@ async function enrollment(browser, scenario, width) {
             reads++;
             if (reads === 1) return route.abort();
             const suffix = scenario === 'same-suffix' && reads >= 3 ? '0011' : '0022';
-            return text('version=0.0.0 setup_step=0 portal=0 devices=3 online=1 wifi=1 ota=0 ip=192.168.10.50 ' +
+            return text('version=0.0.0 setup_step=0 portal=0 devices=3 online=1 wifi=1 slot=ota_0 ip=192.168.10.50 ' +
                 'chip_temp_c=42.3 wifi_rssi_dbm=-64 uptime_s=80 aux_off=5 cpu_min_mhz=40 cpu_max_mhz=80 ' +
                 'auto_light_sleep=1 heap_internal_free_bytes=96000 poll_s=30 ac1=TEST0001,0011,online ' +
                 'ac1_name=Bedroom ac1_room=Bedroom ac2=TEST0002,' + suffix + ',offline ac2_name=Desk%20AC ' +
                 'ac2_room=Study ac3=TEST0003,0033,pending ac3_name=%E5%AE%A2%E5%8E%85');
         }
         if (req.headers()['x-setup'] === 'lan' && req.method() === 'POST') {
+            assert.equal(req.headers()['content-type'],url.startsWith(lan+'/cloud/')?
+                'application/json; charset=utf-8':'application/octet-stream');
             if (url === lan + '/session') return scenario === 'expired-session' ? text('Closed',403) : text('OK');
             if (url === lan + '/cancel') return text('OK');
             if (url === lan + '/cloud/identify') {
-                if (scenario === 'limit') return text('Setup limit reached', 429);
+                if (scenario === 'limit') return text('Busy', 409);
                 if (scenario === 'login') return text('{"code":1234}');
                 return text('{"code":0,"data":{"loginId":"test"}}');
             }
@@ -199,7 +118,6 @@ async function enrollment(browser, scenario, width) {
             if (url === lan + '/commit' && req.postData() === code) {
                 commits++;
                 if (scenario === 'storage') return text('STORAGE');
-                if (initial) return text('OK ' + (scenario === 'code-usb' ? 'USB' : update));
                 return text(commits === 1 && scenario === 'expired' ? 'EXPIRED' : 'OK');
             }
         }
@@ -216,7 +134,7 @@ async function enrollment(browser, scenario, width) {
         await page.fill('#account', 'example');
         await page.fill('#pw', 'test-only');
         await page.click('#login');
-        await page.getByText(scenario === 'login' ? 'code 1234' : 'request limit', { exact: false }).waitFor();
+        await page.getByText(scenario === 'login' ? 'code 1234' : 'Another setup request', { exact: false }).waitFor();
         assert.equal(await page.inputValue('#pw'), '');
         assert(await page.evaluate(() => document.querySelector('#message').nextElementSibling.id === 'login'));
     } else if (scenario === 'cancel') {
@@ -253,23 +171,7 @@ async function enrollment(browser, scenario, width) {
                 assert.equal(reads, 0);
             } else {
                 await page.getByText('Settings saved').waitFor();
-                if (initial) {
-                    await page.locator('#update').waitFor();
-                    await fits();
-                    assert.equal(await page.inputValue('#otaCode'), scenario === 'code-usb' ? '' : update);
-                    if (scenario !== 'code-usb') {
-                        await page.click('#copyCode');
-                        assert((await page.innerText('#copyResult')).includes(
-                            scenario === 'code-copy' ? 'Copied' : 'manually'));
-                    }
-                    if (scenario === 'code-copy') {
-                        await page.getByText('back online', {exact:false}).waitFor();
-                        assert(await page.locator('#update').isVisible());
-                    }
-                    await page.click('#skipCode');
-                } else assert(await page.locator('#update').isHidden());
                 await page.locator('#live').waitFor();
-                assert(!(await page.content()).includes(update));
                 assert(reads >= 2);
                 assert.equal(page.url(), lan + '/');
                 assert.equal(await page.locator('#units .row').first().locator('span').first().textContent(),'Bedroom');
@@ -278,7 +180,7 @@ async function enrollment(browser, scenario, width) {
                 assert.equal(await page.textContent('#online'), '1 / 3');
                 assert((await page.textContent('#board')).includes('aux heat'));
                 await page.click('#help summary');
-                assert((await page.textContent('#help')).includes('10 seconds'));
+                assert((await page.textContent('#help')).includes('10–60 seconds'));
             }
         }
     }
@@ -288,72 +190,57 @@ async function enrollment(browser, scenario, width) {
     console.log('PASS', scenario, width);
 }
 
-async function phone(browser) {
-    const page = await browser.newPage({viewport:{width:320,height:260},serviceWorkers:'block'});
-    page.setDefaultTimeout(4500);
-    let scans = 0, joins = 0;
-    await page.route('**/*', route => {
-        const req = route.request();
-        const response = body => route.fulfill({body, contentType:'text/plain'});
-        if (req.url() === ap + '/') return route.fulfill({body:source('join.html'),contentType:'text/html; charset=utf-8'});
-        if (req.url() === ap + '/status') return response('wifi=0 ota=0');
-        if (req.url() === ap + '/networks') {
-            const row = (signal,name) => signal + ' 0 ' + Buffer.from(name).toString('hex') + '\n';
-            scans++;
-            return response(row(-50, 'First') + row(scans === 2 ? -33 : -70, 'Second'));
-        }
-        if (req.url() === ap + '/join') {
-            joins++;
-            return response('FAILED');
-        }
-        return route.abort();
-    });
-    const selected = () => page.locator('#networks option:checked').getAttribute('data-ssid');
-    async function rescan() {
-        await page.click('#scan');
-        await page.waitForFunction(() => !document.querySelector('#scan').disabled);
-    }
-    await page.goto(ap + '/');
-    await page.getByText('Strongest selected.',{exact:false}).waitFor();
-    assert.equal(await selected(),'First');
-    await rescan();
-    assert.equal(await selected(),'Second');
-    await page.fill('#pass','incorrect');
-    await rescan();
-    assert.equal(await selected(),'Second');
-    await page.click('#join');
-    await page.getByText('Could not connect.',{exact:false}).waitFor();
-    await page.waitForTimeout(300);
-    assert.equal(joins,1);
-    assert(await page.evaluate(() => {
-        const message = document.querySelector('#msg');
-        const rect = message.getBoundingClientRect();
-        return message.nextElementSibling.id === 'join' && rect.top >= 0 && rect.bottom <= innerHeight &&
-            document.querySelector('#pass').getAttribute('aria-invalid') === 'true';
-    }));
-    await page.selectOption('#networks','1');
-    assert.equal(await page.inputValue('#pass'),'');
-    assert(await page.locator('#msg').isHidden());
-    await page.close();
-    console.log('PASS strongest network, rescan and rejected Wi-Fi password');
+
+const before='version=0.4.0 slot=ota_0 portal=0 setup_step=0 uptime_s=60 devices=1 wifi=1 pairs=2 online=1 ac1=00000000,1234,online';
+async function activityPage(browser) {
+  const page = await browser.newPage({viewport:{width:320,height:780},timezoneId:'Asia/Shanghai'});
+  await page.clock.setFixedTime(new Date('2026-05-12T00:00:45+08:00'));
+  page.setDefaultTimeout(7000);
+  const base = before.replace('uptime_s=60', 'uptime_s=120') +
+    ' ac1_name=Bedroom ac1_seen_s=118 ac1_aux_off=2 ac1_last_aux_off_s=106' +
+    ' ac1_last_on_s=90 ac1_last_off_s=5 ac1_last_temp_s=104 ac1_temp_from_c=23.0 ac1_temp_to_c=24.5';
+  let status = base + ' ac1_power=1 ac1_mode=4 ac1_aux_heating=0 ac1_target_c=24.5' +
+    ' ac1_room_c=20.6 ac1_fan=102 ac1_swing=12 ac1_timer_off_min=21';
+  await page.route('**/*', route => {
+    const request = route.request();
+    assert.equal(request.method(),'GET');
+    if (request.url()==='http://localhost/') return route.fulfill({body:source('status.html'),contentType:'text/html'});
+    assert.equal(request.url(),'http://localhost/status');
+    return route.fulfill({body:status});
+  });
+  await page.goto('http://localhost/');
+  await page.click('#ac1 summary');
+  const text = () => page.locator('#ac1').innerText();
+  const live = await text();
+  for (const part of ['Heat · 24.5°C','Disabled','20.6°C','Auto · Vertical','21 min','23°C → 24.5°C',
+                       'Today 00:00:15','23:58:50','Today 00:00:29','Today 00:00:31','Today 00:00:43']) {
+    assert(live.includes(part),part);
+  }
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  status = status.replace('uptime_s=120', 'uptime_s=unknown');
+  await page.click('#refresh');
+  await page.locator('#ac1 span').filter({hasText:/^—$/}).first().waitFor();
+  assert(!(await text()).includes('Invalid Date'));
+  status = base.replace(',online',',offline');
+  await page.click('#refresh');
+  await page.locator('#ac1 summary').filter({hasText:'Offline'}).waitFor();
+  const offline = await text();
+  assert(offline.includes('Today 00:00:31') && !offline.includes('Disabled') && !offline.includes('20.6°C'));
+  status = before + ' ac1_name=Bedroom ac1_seen_s=0 ac1_power=0 ac1_aux_off=0 ac1_timer_on_min=35';
+  await page.click('#refresh');
+  await page.locator('#ac1 summary').filter({hasText:'Online'}).waitFor();
+  assert((await text()).includes('35 min') && !(await text()).includes('→'));
+  assert.equal(await page.locator('#ac1 span').filter({hasText:/^—$/}).count(),4);
+  await page.close();
+  console.log('PASS AC activity, local dates, offline, refresh and restart');
 }
 
-(async () => {
-    const browser = await chromium.launch(process.env.BROWSER_CHANNEL ? { channel: process.env.BROWSER_CHANNEL } : {});
+
+(async()=>{
+    const browser=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{});
     try {
-        await phone(browser);
-        for (const group of [[['slow', 320], ['copy', 390], ['manual', 800]],
-                             [['closed', 360], ['wrong', 375], ['retry', 1280], ['blocked', 412]]])
-            await Promise.all(group.map(args => check(browser, ...args)));
-        for (const group of [[['login', 320], ['limit', 390], ['cancel', 375], ['expired-session', 320]],
-                             [['expired', 320], ['storage', 375], ['offline', 1120], ['full', 390]],
-                             [['same-suffix', 375], ['late-review', 390]],
-                             [['code-copy', 320], ['code-manual', 390], ['code-usb', 380]]])
-            await Promise.all(group.map(args => enrollment(browser, ...args)));
-    } finally {
-        await browser.close();
-    }
-})().catch(err => {
-    console.error(err.name, err.message.slice(0, 180));
-    process.exitCode = 1;
-});
+        await Promise.all([join(browser),activityPage(browser)]);
+        for(const group of [['login','expired-session','limit','cancel'],['full','storage','late-review'],['offline','expired','same-suffix']])
+            await Promise.all(group.map(s=>enrollment(browser,s,s==='offline'?1024:360)));
+    } finally { await browser.close(); }
+})();

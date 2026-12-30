@@ -4,7 +4,7 @@ function message(text,progress=false,field=null){
   const action=!el('auth').hidden?'login':!el('choose').hidden?'test':!el('review').hidden?'save':null;
   feedback(el('message'),action&&el(action),text,progress,field);
 }
-const reopen='Hold BOOT for 3–5 seconds, release and join AuxSetup to start again.';
+const reopen='Hold BOOT for 3–5 seconds, release and reload this page.';
 const encoder = new TextEncoder();
 function cleanLabel(value){
   let out='';
@@ -82,14 +82,14 @@ async function post(path,body,additional={}){
   let response,data;
   try{
     response=await fetch(path,{method:'POST',body,credentials:'omit',redirect:'error',
-      headers:{'X-Setup':'lan',...additional},referrerPolicy:'no-referrer',cache:'no-store'});
+      headers:{'X-Setup':'lan','Content-Type':'application/octet-stream',...additional},referrerPolicy:'no-referrer',cache:'no-store'});
     data=await response.text();
   }catch{
     if(path==='/commit')fail('The board did not confirm the save. Check controller status after it reconnects.');
     fail('Lost contact with the controller. Rejoin your home Wi-Fi and try again.');
   }
   if(response.status===403)fail('Setup expired. '+reopen);
-  if(response.status===429)fail('The request limit for this setup session was reached. '+reopen);
+  if(response.status===409)fail('Another setup request is running. Try again shortly.');
   if(!response.ok&&path.startsWith('/cloud/'))fail('Could not reach Meiju. Check that your home Wi-Fi has internet access and try again.');
   if(!response.ok)fail('Controller request failed. Check the board and home Wi-Fi.');
   return data.trim();
@@ -278,11 +278,7 @@ async function checkRestart(expected){
         saved.splice(index,1);
         return true;
       }))continue;
-      el('result').textContent='The controller is back online with '+state.wifi+
-        (state.wifi==='1'?' saved Wi-Fi network':' saved Wi-Fi networks')+' and '+state.devices+(state.devices==='1'?' AC.':' ACs.');
-      el('reconnect').textContent='';
-      if(el('update').hidden)location.replace('/');
-      else el('dashboard').hidden=false;
+      location.replace('/');
       return;
     }catch{/* The board restarts and obtains a new DHCP lease. */}
     finally{clearTimeout(timer);}
@@ -301,50 +297,23 @@ async function finish(save){
     const result=await post(save?'/commit':'/cancel',save?ticket:'cancel');
     if(result==='EXPIRED'&&save){expireReview();message('');return;}
     if(result==='STORAGE')fail('Could not verify the settings in flash. Check controller status before retrying.');
-    const code=save&&/^OK (AG1-[A-Za-z0-9_-]{86}|USB)$/.exec(result);
-    if(result!=='OK'&&!code)fail('The controller did not confirm this request. Check its status and try again.');
+    if(result!=='OK')fail('The controller did not confirm the request. Check its status and try again.');
     clearInterval(reviewTimer);
     el('review').hidden=el('choose').hidden=el('auth').hidden=el('cancel').hidden=true;
     el('title').textContent=save?'Settings saved':'Setup cancelled';
     el('step').textContent='MIDEA AUX GUARD';
     message('');el('done').hidden=false;resetScroll();
     el('result').textContent=save?'Restarting the controller…':'Changes discarded. Existing settings are unchanged.';
-    el('reconnect').textContent=save?'Status will open automatically when the controller reconnects.':'Wait for the board to restart. '+reopen;
-    if(code){
-      el('update').hidden=el('recover').hidden=false;
-      el('reconnect').textContent='';
-      if(code[1]==='USB'){
-        el('update').querySelector('label').textContent='Retrieve the OTA code over USB after restart.';
-        el('otaCode').hidden=el('copyCode').hidden=true;
-      }else el('otaCode').value=code[1];
-    }
+    el('reconnect').textContent=save?'Status will open automatically when the controller reconnects.':reopen;
     el('account').value=el('pw').value='';
     el('choices').replaceChildren();el('readings').replaceChildren();
     ticket='';session='';choices=[];chosen=[];
-    if(save)checkRestart(expected);
+    if(save)checkRestart(expected);else el('dashboard').hidden=false;
   }catch(e){message(e.message);}
   finally{busy(false);el('fields').disabled=false;}
 }
 el('save').onclick=()=>finish(true);
 el('cancel').onclick=()=>finish(false);
-el('copyCode').onclick=()=>{
-  const input=el('otaCode');
-  input.focus();input.select();input.setSelectionRange(0,input.value.length);
-  let copied=false;
-  try{copied=document.execCommand('copy');}catch{}
-  el('copyResult').textContent=copied?'Copied. Paste it into your password manager.':'Copy the selected code manually.';
-  if(copied)el('skipCode').textContent='Continue';
-};
-function clearCode(){
-  el('otaCode').value='';
-  el('update').hidden=el('recover').hidden=true;
-}
-el('skipCode').onclick=()=>{
-  clearCode();
-  if(!el('dashboard').hidden)location.replace('/');
-  else el('reconnect').textContent='Status will open automatically when the controller reconnects.';
-};
-addEventListener('pagehide',clearCode);
 addEventListener('pagehide',()=>{clearInterval(reviewTimer);el('pw').value='';el('account').value='';ticket='';session='';choices=[];chosen=[];});
 (async()=>{
   try{

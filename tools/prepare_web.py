@@ -20,13 +20,13 @@ def prepare():
     scripts += ["const provider=" + json.dumps(fields).replace("<", "\\u003c") + ";",
                 (root / "meiju.js").read_text()]
     page = (root / "enroll.template.html").read_text().replace("/* browser bundle */", "\n".join(scripts))
-    templates = {"join": (root / "join.template.html").read_text(), "enroll": page}
-    for name, template in templates.items():
-        rendered = template.replace("/* setup styles */", (root / "setup.css").read_text())
-        rendered = rendered.replace("/* setup helpers */", (root / "setup.js").read_text())
-        (root / (name + ".html")).write_text(rendered)
-    status = (root / "index.html").read_text().replace("/* update helpers */", (root / "update.js").read_text())
-    (root / "status.html").write_text(status)
+    page = page.replace("/* setup styles */", (root / "setup.css").read_text())
+    page = page.replace("/* setup helpers */", (root / "setup.js").read_text())
+    (root / "enroll.html").write_text(page)
+    join = (root / "join.template.html").read_text()
+    join = join.replace("/* setup styles */", (root / "setup.css").read_text())
+    (root / "join.html").write_text(join.replace("/* setup helpers */", (root / "setup.js").read_text()))
+    (root / "status.html").write_text((root / "index.html").read_text())
     print("Built the offline enrollment page. No device or user profiles were read.")
 
 

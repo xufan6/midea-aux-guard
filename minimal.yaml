@@ -1,0 +1,36 @@
+# Works on an unprovisioned board. No Aux Guard web services or initial NVS data.
+esphome:
+  name: aux-guard-mini
+  min_version: 2026.12.0
+  project:
+    name: xufan6.midea_aux_guard
+    version: "0.4.0"
+
+packages:
+  hardware: !include common.yaml
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  power_save_mode: LIGHT
+  reboot_timeout: 0s
+
+midea_aux_guard:
+  online:
+    name: Online ACs
+  confirmed_shutoffs:
+    name: Confirmed shutoffs
+  devices:
+    - device_id: !secret ac1_id
+      token: !secret ac1_token
+      key: !secret ac1_key
+      power:
+        name: AC 1 power
+      room_temperature:
+        name: AC 1 room temperature
+      target_temperature:
+        name: AC 1 setpoint
+      aux_heating:
+        name: AC 1 auxiliary heat enabled
+      last_aux_off:
+        name: AC 1 last confirmed shutoff

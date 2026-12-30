@@ -7,11 +7,7 @@
 <header>MIDEA AUX GUARD · 1 / 3</header>
 <h1 id="title">Connect to home Wi-Fi</h1>
 <main id="connect">
-  <div hidden id="reuse">
-    <button id="saved">Use saved Wi-Fi</button>
-    <button id="another" class="secondary">Add another network</button>
-  </div>
-  <fieldset hidden id="new" style="border:0;padding:0">
+  <fieldset id="new" style="border:0;padding:0">
     <div class="head">
       <label for="networks">2.4 GHz Wi-Fi</label>
       <button id="scan" class="inline">Rescan</button>
@@ -24,30 +20,21 @@
   </fieldset>
   <p id="msg" class="feedback" role="status">Checking controller…</p>
   <small>This hotspot is open. Nearby people could see your Wi-Fi password. Set up only in a trusted place.</small>
-  <details id="first" hidden><summary>Setup and updates</summary><p>Wi-Fi is saved in step 3. The hotspot closes after five minutes without a connection. Save your OTA update code after setup.</p></details>
 </main>
 <main id="next" hidden>
-  <p id="normal">Switch back to your home Wi-Fi. This tab will open Meiju sign-in automatically.</p>
-  <p id="address" class="hint">Controller address<strong id="ip"></strong></p>
-  <div id="popup" hidden>
-    <p>Tap Continue, then rejoin your home Wi-Fi. If this window closes, open the address above in your browser.</p>
-    <button id="leave">Continue</button>
-    <button id="copy" class="secondary">Copy address</button>
-    <small id="copied" role="status"></small>
-  </div>
-  <a id="go" hidden referrerpolicy="no-referrer">Continue on home Wi-Fi</a>
+  <p>Connecting to Wi-Fi. Rejoin your home network and open the link below.</p>
+  <a id="go" href="http://midea-aux-guard.local/setup">Continue to Midea Aux Guard</a>
+  <p class="hint">If the address does not load, check your router for midea-aux-guard. If AuxSetup stays on, reopen 192.168.4.1 and check the password.</p>
 </main>
 <script>
 /* setup helpers */
 const el=id=>document.getElementById(id);
 function msg(text,progress=false,field=null){
-  const action=!el('next').hidden?'go':!el('new').hidden?'join':!el('reuse').hidden?'saved':null;
-  feedback(el('msg'),action&&el(action),text,progress,field);
+  feedback(el('msg'),el('join'),text,progress,field);
 }
-const nonce=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let scanning=false,joining=false;
-const apWindow=location.pathname==='/setup';
+
 function selectNetwork(reset){
   const option=el('networks').selectedOptions[0];
   const manual=option?.value==='manual';
@@ -82,19 +69,26 @@ async function readNetworks(){
     return parseNetworks(await r.text());
   }finally{clearTimeout(timer);}
 }
-async function scan(){
+async function scan(rescan=false){
   if(scanning||joining)return;
   const menu=el('networks'),state=el('scanState');
   scanning=true;el('scan').disabled=true;
   let items=[],error=false;
-  for(let attempt=0;attempt<2&&!joining;attempt++){
-    state.textContent=attempt?'No results yet. Scanning again…':'Searching nearby networks…';
+  state.textContent='Searching nearby networks…';
+  if(rescan){
+    try{
+      const r=await fetch('/rescan',{method:'POST',body:'scan',headers:{'Content-Type':'application/octet-stream','X-Setup':'wifi'},redirect:'error'});
+      if(!r.ok)throw Error();
+      await sleep(4200);
+    }catch{error=true;}
+  }
+  for(let attempt=0;attempt<6&&!joining;attempt++){
     try{
       items=await readNetworks();
       error=false;
       if(items.length)break;
     }catch{error=true;}
-    if(!attempt)await sleep(350);
+    if(attempt<5)await sleep(900);
   }
   scanning=false;el('scan').disabled=false;
   if(joining)return;
@@ -124,124 +118,28 @@ async function scan(){
     if(!preserve&&!manual&&items.length>1)state.textContent+=' Strongest selected.';
   }
 }
-const post=async (url,data)=> {
-  const reply=await fetch(url,{method:'POST',cache:'no-store',referrerPolicy:'no-referrer',credentials:'omit',
-    headers:{'X-Setup':nonce},body:data,redirect:'error'});
-  if(reply.status===403)return 'EXPIRED';
-  if(!reply.ok)throw Error('Session unavailable.');
-  return (await reply.text()).trim();
-};
-let marker='',leaving=false;
-async function waitForController(){
-  const next=el('go');
-  const deadline=Date.now()+60000;
-  // The readiness check contains no credentials.
-  const url=new URL('/setup-ready',next.href);
-  for(let attempt=0;Date.now()<deadline;attempt++){
-    await sleep(1800);
-    if(attempt>=2)next.hidden=false;
-    const controller=new AbortController();
-    const timer=setTimeout(()=>controller.abort(),1800);
-    try{
-      const r=await fetch(url,{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',
-        mode:'cors',redirect:'error',signal:controller.signal});
-      if(!r.ok)continue;
-      const found=await r.text();
-      if(found===marker){
-        location.replace(next.href);
-        return;
-      }
-      next.hidden=true;
-      msg('This address did not match your controller. Reopen setup on the board.');
-      return;
-    }catch{/* The phone or computer may still be switching networks. */}
-    finally{clearTimeout(timer);}
-  }
-  next.hidden=false;
-  msg('Automatic connection timed out. Check your home Wi-Fi and select Continue.');
-}
-function leave(){
-  if(leaving)return;
-  leaving=true;
-  el('title').textContent='Return to home Wi-Fi';
-  el('popup').hidden=true;
-  el('normal').hidden=false;
-  msg('');
-  // The AP can disappear before its reply arrives. Start checking independently.
-  post('/leave','ok').catch(()=>{});
-  waitForController();
-}
-async function join(reuse){
-  if(joining||leaving)return;
-  document.activeElement?.blur();
+el('networks').onchange=()=>selectNetwork(true);
+el('scan').onclick=()=>scan(true);
+el('join').onclick=async()=>{
+  if(joining||scanning)return;
   const option=el('networks').selectedOptions[0];
-  const name=option?.value==='manual'?el('ssid').value:option?.dataset.ssid||'';
-  const encoder=new TextEncoder(),id=encoder.encode(name),pass=encoder.encode(el('pass').value);
-  if(!reuse){
-    if(!id.length||id.length>32||id.includes(0))return msg('Enter a Wi-Fi name (1–32 bytes).',false,el('ssid'));
-    if(option?.dataset.open==='0'&&!pass.length)return msg('Enter the Wi-Fi password.',false,el('pass'));
-    if(pass.includes(0)||(pass.length&&pass.length<8)||pass.length>64||
-        (pass.length===64&&!/^[a-f0-9]{64}$/i.test(el('pass').value)))
-      return msg('Use 8–63 bytes or a 64-digit hex key.',false,el('pass'));
-  }
-  const payload=reuse?new Uint8Array([0]):new Uint8Array([1,1,id.length,pass.length,...id,...pass]);
-  joining=true;
-  el('new').disabled=el('saved').disabled=el('another').disabled=true;
-  msg('Connecting… Stay on AuxSetup.',true);
+  const enc=new TextEncoder();
+  const ssid=enc.encode(option.dataset.ssid||el('ssid').value);
+  const pass=enc.encode(option.dataset.open==='1'?'':el('pass').value);
+  if(!ssid.length||ssid.length>32)return msg('Enter the 2.4 GHz Wi-Fi name.',false,el('ssid'));
+  if((pass.length<8&&option.dataset.open!=='1')||pass.length>64)
+    return msg('Check your Wi-Fi password.',false,el('pass'));
+  joining=true;el('join').disabled=true;msg('Saving Wi-Fi…',true);
   try{
-    let reply;
-    for(let i=0;i<3;i++){
-      try{reply=await post('/join',payload);break;}catch{await sleep(1800);}
-    }
-    if(reply==='BUSY')throw Error('Setup is already in progress. Return to the first tab or hold BOOT for 3–5 seconds and release to start over.');
-    if(reply==='FULL')throw Error('All eight Wi-Fi slots are in use. Choose a saved network or replace the list by USB.');
-    if(!reply||reply==='EXPIRED')throw Error('Rejoin AuxSetup and reload this page. If it has closed, hold BOOT for 3–5 seconds and release.');
-    if(reply==='FAILED'&&reuse){
-      el('new').hidden=false;el('another').hidden=true;
-      setTimeout(scan,0);
-      throw Error('No saved network is reachable here. Choose another 2.4 GHz Wi-Fi network.');
-    }
-    if(reply==='FAILED')return msg('Could not connect. Check the Wi-Fi name and password.',false,el('pass'));
-    const result=/^OK ((?:\d{1,3}\.){3}\d{1,3}) ([a-f0-9]{32})$/.exec(reply);
-    if(!result||result[1].split('.').some(v=>Number(v)>255))throw Error('Could not join Wi-Fi. Check the 2.4 GHz network name and password, then try again.');
-    el('pass').value='';
-    const host=result[1];
-    marker=result[2];
-    el('title').textContent='Wi-Fi connected';
-    el('ip').textContent=host;
-    el('go').href='http://'+host+'/';
-    el('connect').hidden=true;el('next').hidden=false;resetScroll();
-    if(apWindow){
-      el('popup').hidden=false;el('normal').hidden=true;msg('');
-    }else leave();
-  }catch(e){msg(e.message);}
-  finally{joining=false;payload.fill(0);pass.fill(0);el('new').disabled=el('saved').disabled=el('another').disabled=false;}
-}
-el('copy').onclick=()=>{
-  const input=document.createElement('input');
-  input.value=el('go').href;input.readOnly=true;
-  el('copied').before(input);
-  input.select();input.setSelectionRange(0,input.value.length);
-  let copied=false;
-  try{copied=document.execCommand('copy');}catch{}
-  input.remove();
-  el('copied').textContent=copied?'Address copied.':'Press and hold the address above to copy it.';
+    const r=await fetch('/join',{method:'POST',body:new Uint8Array([ssid.length,...ssid,...pass]),
+      headers:{'Content-Type':'application/octet-stream','X-Setup':'wifi'},redirect:'error',cache:'no-store'});
+    if(!r.ok||await r.text()!=='OK')throw Error();
+    el('pass').value='';el('connect').hidden=true;el('next').hidden=false;
+    setTimeout(()=>location.replace(el('go').href),12000);
+  }catch{
+    msg('Could not save. Check the hotspot connection and try again.');
+    joining=false;el('join').disabled=false;
+  }
 };
-el('leave').onclick=leave;
-el('networks').onchange=()=>{
-  msg('');selectNetwork(true);
-  el('scanState').textContent='';
-};
-for(const id of ['pass','ssid'])el(id).oninput=()=>msg('');
-el('scan').onclick=()=>{msg('');scan();};
-el('saved').onclick=()=>join(true);
-el('join').onclick=()=>join(false);
-el('pass').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&!el('join').disabled)join(false);};
-el('another').onclick=()=>{el('new').hidden=false;el('another').hidden=true;scan();};
-fetch('/status',{cache:'no-store'}).then(r=>r.text()).then(v=>{
-  const known=/\bwifi=[1-8]\b/.test(v);
-  el('first').hidden=known||!/\bota=0\b/.test(v);
-  el('reuse').hidden=!known;el('new').hidden=known;msg('');
-  if(!known)scan();
-}).catch(()=>msg('Rejoin AuxSetup and reload. If the hotspot has closed, hold BOOT for 3–5 seconds and release.'));
+msg('');scan();
 </script></html>

@@ -1,4 +1,6 @@
 #pragma once
+#include "esphome/core/defines.h"
+#ifdef USE_AUX_GUARD_DASHBOARD
 #include "esp_http_client.h"
 #include "esp_crt_bundle.h"
 #include "esp_http_server.h"
@@ -88,3 +90,5 @@ inline esp_err_t send(httpd_req_t *req, const char *alias, const std::string &bo
     return result;
 }
 } // namespace cloud_client
+
+#endif

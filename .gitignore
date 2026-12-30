@@ -1,10 +1,8 @@
-# Local appliance data and OTA identities
+# Local appliance data and node keys
 *.private.*
 *.json
 wifi*.yaml
 wifi*.yml
-!/examples/devices.example.json
-!/examples/wifi.example.yaml
 *.wifi.txt
 *.pem
 *.key
@@ -31,6 +29,7 @@ secrets.yaml
 
 # Local Python and editor files
 .venv/
+.venv-web/
 venv/
 __pycache__/
 *.py[cod]

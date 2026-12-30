@@ -1,0 +1,41 @@
+# Shared by both S3 examples. The native API is optional, see README.
+esp32:
+  board: esp32-s3-devkitc-1
+  flash_size: 4MB
+  cpu_frequency: 80MHz
+  partitions: partitions.csv
+  toolchain: esp-idf
+  framework:
+    type: esp-idf
+    version: 6.1.1
+    advanced:
+      enable_ota_rollback: true
+    sdkconfig_options:
+      CONFIG_PM_ENABLE: "y"
+      CONFIG_FREERTOS_USE_TICKLESS_IDLE: "y"
+      CONFIG_USJ_NO_AUTO_LS_ON_CONNECTION: "y"
+      CONFIG_ESPTOOLPY_FLASHMODE_DIO: "y"
+      CONFIG_HTTPD_MAX_REQ_HDR_LEN: "4096"
+
+logger:
+  level: WARN
+  baud_rate: 0
+
+api:
+  encryption:
+    key: !secret node_key
+  reboot_timeout: 0s
+
+ota:
+  - platform: esphome
+    encryption:
+      key: !secret node_key
+
+safe_mode:
+  boot_is_good_after: 45s
+
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [midea_aux_guard]

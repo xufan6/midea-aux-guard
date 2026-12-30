@@ -23,7 +23,7 @@ small{display:block;font-weight:400}
 #summary{gap:12px;flex-wrap:wrap;background:#103f3b;color:white;display:flex;justify-content:space-between;padding:22px;border-radius:17px}
 #summary strong{display:block;font-size:clamp(24px,6vw,34px);line-height:1.35;font-weight:550}
 #summary span{font-size:14px;color:#cae3dc}
-#upgrade,#help,#setup,#notes{margin-top:14px}#setup{padding:12px 16px;background:#fff2db;color:#70441a;border-radius:12px}
+#help,#setup,#notes{margin-top:14px}#setup{padding:12px 16px;background:#fff2db;color:#70441a;border-radius:12px}
 #help{padding:14px 16px;background:#e7f1ee;border-radius:12px}summary{font-weight:600;cursor:pointer}
 #help p{margin-top:8px}
 #units>details+*,#units>.row+details{border-top:1px solid var(--line)}
@@ -42,13 +42,6 @@ small{display:block;font-weight:400}
 #message:not(:empty){margin-bottom:16px;overflow-wrap:anywhere;color:#975119}
 .ok{color:var(--accent)}.pending{color:#975119}
 footer{margin-top:24px;text-align:center;font-size:13px;color:var(--dim)}
-#upgrade{padding:16px 18px;border-radius:16px;background:white;border:1px solid var(--line)}
-#upgrade label{display:block;font-weight:600;margin:12px 0 4px}
-#upgrade input{box-sizing:border-box;width:100%;min-width:0;padding:10px;font:inherit;border:1px solid #a6bcba;border-radius:9px}
-#upgrade input[type=file]{font-size:14px}
-#install{margin-top:14px;padding:11px 16px;border-radius:10px;color:white;background:var(--accent)}
-#upgrade p{margin-top:10px;overflow-wrap:anywhere}
-#result{font-weight:600}
 [hidden]{display:none!important}
 </style>
 <main>
@@ -59,27 +52,15 @@ footer{margin-top:24px;text-align:center;font-size:13px;color:var(--dim)}
       <div><span>ACs online</span><strong id="online"></strong></div>
       <div><span>Chip temperature</span><strong id="temp"></strong></div>
     </div>
-    <p id="setup" hidden>Setup in progress. Automatic control is paused. Return to the original setup tab to finish. Only saved settings appear here.</p>
+    <p id="setup" hidden><a href="/setup">Connect your ACs with Meiju</a> · Setup window open</p>
     <h2>Saved air conditioners</h2><section id="units"></section>
     <p class="hint" id="notes"></p>
     <h2>Controller</h2><section id="board"></section>
-    <details id="upgrade" hidden>
-      <summary>Update firmware</summary>
-      <p class="hint">Choose the Release application image. Wi-Fi, ACs and the update code stay on the board.</p>
-      <p class="pending">Use only on a trusted LAN. HTTP exposes the upload token and firmware to anyone monitoring the connection.</p>
-      <label for="firmware">Application file · -ota.bin</label>
-      <input id="firmware" type="file" accept=".bin">
-      <label for="code">OTA update code</label>
-      <input id="code" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="AG1-…">
-      <button type="button" id="install">Update and restart</button>
-      <p role="status" id="result"></p>
-    </details>
     <details id="help">
       <summary>Wi-Fi, updates and reset</summary>
-      <p>To add a network or AC, hold BOOT for <b>3–5 seconds</b> while the board is running, then release. This keeps your settings.</p>
-      <p>Join the open AuxSetup hotspot. If setup does not open, go to <a href="http://192.168.4.1/" rel="noreferrer">192.168.4.1</a> while connected to that hotspot.</p>
-      <p>To recover your OTA update code, connect by USB and run <code>python board.py ota-code</code> in a private terminal.</p>
-      <p>To erase all saved Wi-Fi networks, ACs and the OTA code, hold BOOT for <b>at least 10 seconds</b> and release. The board restarts with setup open. Do not press RST while holding BOOT.</p>
+      <p>To add or refresh ACs, hold BOOT for 3–5 seconds, release, then open <a href="/setup">Meiju setup</a> within 10 minutes.</p>
+      <p>Update over encrypted ESPHome OTA with your private node configuration.</p>
+      <p>Hold BOOT for 10–60 seconds and release to erase saved Wi-Fi and AC profiles. Secrets built into firmware remain.</p>
     </details>
     <footer id="version"></footer>
   </div>
@@ -170,21 +151,10 @@ function renderAC(unit, state, title, opened, boot, today) {
   el('units').append(details);
 }
 
-/* update helpers */
 let timerId,loading=false;
-let updating = false;
-function credentials(code, board) {
-  const invalid = 'Check the full AG1- update code for this board.';
-  if (!/^AG1-[\w-]{86}$/.test(code)) throw Error(invalid);
-  const encoded = code.slice(4).replace(/-/g, '+').replace(/_/g, '/') + '==';
-  const raw = atob(encoded);
-  if (btoa(raw) !== encoded) throw Error(invalid);
-  const bytes = Uint8Array.from(raw, c => c.charCodeAt(0));
-  const pin = hex(bytes.subarray(0, 32));
-  if (!pin.startsWith(board)) throw Error(invalid);
-  return {'X-Guard-Pin': pin, Authorization: 'Bearer ' + hex(bytes.subarray(32))};
+function parseStatus(text) {
+  return Object.fromEntries(text.trim().split(/\s+/).map(field => field.split('=')));
 }
-
 async function readStatus() {
   const control = new AbortController();
   const timeout = setTimeout(() => control.abort(), 5000);
@@ -197,71 +167,14 @@ async function readStatus() {
   } finally { clearTimeout(timeout); }
 }
 
-el('install').onclick = async () => {
-  if (updating) return;
-  updating = true;
-  clearTimeout(timerId);
-  const show = value => { el('result').textContent = value; };
-  const file = el('firmware').files[0];
-  const controls = [el('firmware'), el('code'), el('install'), el('refresh')];
-  controls.forEach(control => control.disabled = true);
-  try {
-    if (!file || !file.name.endsWith('-ota.bin') || file.size > 0x1e0000)
-      throw Error('Choose the application file ending in -ota.bin from Releases.');
-    const image = application(new Uint8Array(await file.arrayBuffer()));
-    show('Checking the board…');
-    const before = await readStatus().catch(() => null);
-    if (!before || !canUpdate(before)) throw Error('Board not ready. Refresh and try again.');
-    const headers = credentials(el('code').value.trim(), before.board);
-    el('code').value = '';
-    show('Uploading v' + image.version + ' to the other slot. Keep power connected.');
-    const control = new AbortController();
-    const timer = setTimeout(() => control.abort(), 120000);
-    let response;
-    try {
-      response = await fetch('/firmware', {method:'POST', body:file, signal:control.signal,
-        cache:'no-store', redirect:'error', credentials:'omit',
-        headers:{...headers, 'Content-Type':'application/octet-stream'}});
-    } catch {
-      // A disconnect can happen just after the board accepts the image.
-      show('Connection lost. Checking whether the board restarted…');
-    } finally { clearTimeout(timer); }
-    if (response && !response.ok) {
-      if (response.status === 401) throw Error('Update code rejected. Check the code for this board.');
-      if (response.status === 409) throw Error('Board busy. Try again when the current update finishes.');
-      throw Error('The board rejected the image. Check the -ota.bin download.');
-    }
-    if (response) show('Waiting for restart and verification…');
-    const deadline = Date.now() + 90000;
-    while (Date.now() < deadline) {
-      await sleep(2000);
-      const current = await readStatus().catch(() => null);
-      if (current && verified(before, current, image)) {
-        show(verifiedText(current));
-        el('firmware').value = '';
-        return;
-      }
-    }
-    throw Error('Restart not verified. Check the board address, version and active slot before retrying.');
-  } catch (error) {
-    show(error.message || 'Update not verified. Check board status.');
-  } finally {
-    el('code').value = '';
-    updating = false;
-    controls.forEach(control => control.disabled = false);
-    refresh();
-  }
-};
-
 async function refresh() {
-  if(loading||updating||document.hidden)return;
+  if(loading||document.hidden)return;
   clearTimeout(timerId);
   loading=true;
   let delay=30000;
   el('refresh').disabled = true;
   try {
     const state = await readStatus();
-    if (updating) return;
     if(Number(state.uptime_s)<30)delay=5000;
     message('');
     el('live').hidden = false;
@@ -275,7 +188,6 @@ async function refresh() {
     el('units').replaceChildren();
     const inSetup=Number(state.setup_step)>0;
     el('setup').hidden=!inSetup;
-    el('upgrade').hidden = inSetup || !canUpdate(state);
     const notes=[];
     const units=Array.from({length:Number(state.devices)},(_,index)=>{
       const key='ac'+(index+1);
@@ -292,7 +204,7 @@ async function refresh() {
       notes.push('Expand an AC for details. Times show when the board observed a change. A dash means no record since boot.');
     if(units.some(unit=>unit.unnamed))notes.push('To sync device names, reopen setup and sign in to Meiju.');
     if (state.devices === '0') row('units','No ACs saved',inSetup?'Setup in progress':'Open setup');
-    if (!inSetup && state.devices==='0') notes.push('Hold BOOT for 3–5 seconds, release and join AuxSetup.');
+    if (!inSetup && state.devices==='0') notes.push('Hold BOOT for 3–5 seconds, release and open Meiju setup on this page.');
     if (!inSetup && Object.values(state).some(v=>v.endsWith(',offline')))
       notes.push('Offline ACs are retried automatically when reachable on this Wi-Fi.');
     if (Object.values(state).some(v=>v.endsWith(',pending')))
@@ -301,8 +213,8 @@ async function refresh() {
     el('notes').hidden=!notes.length;
     el('board').replaceChildren();
     row('board','Firmware','v'+state.version+' · '+state.slot);
-    row('board','Saved Wi-Fi networks',state.wifi);
-    row('board','OTA updates',state.ota==='1'?'Configured':'Not configured');
+    row('board','Runtime','ESPHome');
+    row('board','OTA updates','Encrypted ESPHome');
     row('board','Credential storage','Plaintext in flash');
     const mins = Math.floor(Number(state.uptime_s)/60);
     row('board','Uptime', mins < 1 ? state.uptime_s+' s' : (mins>=60?Math.floor(mins/60)+' h ':'')+mins%60+' min');
@@ -314,13 +226,11 @@ async function refresh() {
     row('board','Confirmed aux heat shutoffs since boot',state.aux_off);
     el('version').textContent = 'Firmware v'+state.version+' · '+state.ip;
   } catch {
-    if (updating) return;
     el('refresh').hidden = false;
     message(el('live').hidden ? 'Could not read status. Check the network and refresh.' :
       'Showing the last known status. Check the connection and refresh.');
   } finally {
     loading = false;
-    if (updating) return;
     el('refresh').disabled = false;
     if(!document.hidden)timerId=setTimeout(refresh,delay);
   }
