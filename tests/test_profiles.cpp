@@ -35,10 +35,10 @@ int main() {
     unit.credentials.resize(1);
     unit.credentials[0].token[0]=42;
     std::vector<Appliance> recovered;
-    auto old=encode_appliances({unit});
-    old[0]=1;
-    old.resize(old.size()-2);
-    assert(read_appliances(old,recovered) && recovered[0].name.empty());
+    auto data_with_credentials=encode_appliances({unit});
+    assert(read_appliances(data_with_credentials,recovered) && recovered[0].name.empty());
+    data_with_credentials[0]=1;
+    assert(!read_appliances(data_with_credentials,recovered));
     unit.name="卧室 & AC";
     unit.room="North=1";
     unit.credentials.clear();

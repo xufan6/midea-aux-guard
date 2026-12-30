@@ -238,7 +238,7 @@ async function refresh() {
     row('board','Firmware','v'+state.version+' · '+state.slot);
     row('board','Runtime','ESPHome');
     renderUpdate(state);
-    if(el('manual').open||state.updates==='checking')delay=2000;
+    if(el('manual').open||['checking','installing','uploading'].includes(state.updates))delay=2000;
     row('board','Credential storage','Plaintext in flash');
     const mins = Math.floor(Number(state.uptime_s)/60);
     row('board','Uptime', mins < 1 ? state.uptime_s+' s' : (mins>=60?Math.floor(mins/60)+' h ':'')+mins%60+' min');

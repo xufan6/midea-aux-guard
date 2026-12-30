@@ -6,6 +6,10 @@
 
 The electric heater in the [Midea KFR-35GW/WCBD3@](https://assets.midea.com/ImageStore/109102/instructions/4294219d6ec7a290e8b6556edf3f1ac1.pdf#page=9) alone draws **1,050 W** at rated power. That’s **1.05 kWh** per hour of actual heater use. Savings depend on heater runtime. Turning it off can slow warm-up in cold weather.
 
+## First installation
+
+Already flashed? Go straight to phone setup. For a blank board, open the [USB installer](https://xufan6.github.io/midea-aux-guard/) in desktop Chrome or Edge. Check the version shown, connect a USB data cable, select the S3 port and confirm. **Installation erases the board.** Use the controller’s Status page to keep settings. Local experiment builds do not update the hosted page.
+
 ## Set up with a phone
 
 [Aux Guard](aux-guard.yaml) runs on the 4 MB ESP32-S3 SuperMini. Once flashed, the universal build only needs a phone for setup. It requires no update code or user-managed keys. Use a trusted 2.4 GHz Wi-Fi LAN that allows broadcasts and communication with your Midea V3 ACs. Check your model before relying on automatic control.
@@ -31,7 +35,7 @@ The board discovers ACs every 45 seconds and follows their IDs across address ch
 
 ## Update from [Status](http://midea-aux-guard.local/)
 
-- **Official release.** Tap **Check for updates**, review the version, tap **Install** and confirm. No BOOT press is needed. ESPHome checks only on request and downloads over HTTPS. The fixed [manifest location](https://xufan6.github.io/midea-aux-guard/firmware/manifest.json) is reserved for publication. This local experiment has not deployed the feed. Both requests verify the server certificate, refuse redirects and accept only the expected release path. The phone supplies time for certificate checks if the board has no clock.
+- **Official release.** Tap **Check for updates**, review the version, tap **Install** and confirm. No BOOT press is needed. ESPHome checks only on request and downloads over HTTPS. The fixed [manifest location](https://xufan6.github.io/midea-aux-guard/firmware/manifest.json) is reserved for publication. The feed is available once a matching release has been deployed. Both requests verify the server certificate, refuse redirects and accept only the expected release path. The phone supplies time for certificate checks if the board has no clock.
 - **Local file.** Expand **Upload an OTA file** and choose a compatible ESP32-S3 `.ota.bin`, including a trusted custom build. Tap BOOT for about half a second. Check the countdown, tap **Upload and restart** and confirm. The first accepted transfer consumes the window even if it fails. A timeout, Wi-Fi disconnect or reboot closes it. No upload is allowed on the setup hotspot. Never select the factory image.
 
 Keep power connected. Compatible updates write the inactive application slot and preserve Wi-Fi and AC profiles. ESP-IDF validates the image and chip. The page checks the other slot, version or build and profile counts after reboot. Allow at least 45 seconds for boot validation. The bootloader can roll back a failed startup. A custom image may lack these features or require USB recovery.
@@ -59,6 +63,12 @@ python3.12 -m venv .venv-web
 ```
 
 `dist/firmware/` contains the factory image, OTA application and ESPHome manifest. Use the `.factory.bin` at offset 0 on a blank S3 only. Back up and erase the chip before changing [partition layouts](partitions.csv). To flash the compiled build over USB, select the correct port, e.g. `.venv/bin/esphome upload aux-guard.yaml --device /dev/ttyACM0`. Only the universal build is intended for distribution.
+
+## Build and release
+
+[GitHub Actions](.github/workflows/firmware.yml) runs tests and builds only the universal firmware on pull requests and pushes to `main`. Only a matching `vX.Y.Z` tag triggers a Release followed by Pages deployment. The installer and the device share `firmware/manifest.json`. Each Release includes both images, the manifest and `SHA256SUMS`.
+
+After packaging, run `.venv/bin/python tools/build_site.py` and preview with `python3 -m http.server 8000 --bind 127.0.0.1 --directory _site`. With Playwright and Chromium installed, run `node tests/installer_browser.cjs` to test both image hashes and the installation prompt on a mock serial port.
 
 ## External component example
 
@@ -101,7 +111,7 @@ All entities are optional. [minimal.yaml](minimal.yaml) also exposes `room_tempe
 Use a C++17 compiler. The last test requires generated pages, Playwright and Chromium. The compile fixture uses synthetic ACs without API or dashboard.
 
 ```sh
-.venv/bin/python -m unittest discover -s tests
+.venv-web/bin/python -m unittest discover -s tests
 PATH="$PWD/.venv/bin:$PATH" .venv/bin/python tests/check_config.py
 .venv/bin/esphome compile tests/guard-core.yaml
 node tests/setup_browser.cjs

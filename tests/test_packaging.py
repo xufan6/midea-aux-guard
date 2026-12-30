@@ -1,6 +1,8 @@
 """Exercise the static feed layout with synthetic ESP32-S3 images."""
 import hashlib
 import json
+import os
+from unittest.mock import patch
 from pathlib import Path
 import tempfile
 import unittest
@@ -9,6 +11,7 @@ from tools.package_firmware import SOURCE, package
 
 
 class PackageTests(unittest.TestCase):
+    @patch.dict(os.environ, GITHUB_REF_TYPE="branch")
     def test_release_and_rejections(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -30,7 +33,15 @@ class PackageTests(unittest.TestCase):
             image = data + hashlib.sha256(data).digest()
             app.write_bytes(image)
             factory.write_bytes(b"\xff" * 0x20000 + image)
-            self.assertEqual(package(root, dst), "0.4.0")
+            with patch.dict(os.environ, GITHUB_REF_TYPE="tag", GITHUB_REF_NAME="v0.4.1"):
+                with self.assertRaisesRegex(ValueError, "tag"):
+                    package(root, dst)
+                self.assertFalse(dst.exists())
+                os.environ["GITHUB_REF_NAME"] = "v0.4.0"
+                self.assertEqual(package(root, dst), "0.4.0")
+            for line in (dst / "SHA256SUMS").read_text().splitlines():
+                checksum, name = line.split()
+                self.assertEqual(hashlib.sha256((dst / name).read_bytes()).hexdigest(), checksum)
             build, = json.loads((dst / "manifest.json").read_text())["builds"]
             self.assertEqual(build["chipFamily"], "ESP32-S3")
             self.assertEqual(build["ota"]["path"], "aux-guard-s3-v0.4.0.ota.bin")

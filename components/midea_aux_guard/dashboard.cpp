@@ -149,10 +149,10 @@ esp_err_t local_status(httpd_req_t *request) {
     char build[17]{};
     for (size_t i = 0; i < 8; ++i) std::snprintf(build + i * 2, 3, "%02x", app->app_elf_sha256[i]);
     std::snprintf(header, sizeof(header),
-        "runtime=esphome version=%s slot=%s build=%s devices=%u pairs=%u ip=%s wifi=1 portal=0 setup_step=%d "
+        "runtime=esphome version=%s slot=%s build=%s devices=%u pairs=%u ip=%s wifi=%u setup_step=%d "
         "online=%u aux_off=%u cpu_min_mhz=%d cpu_max_mhz=%d auto_light_sleep=%d poll_s=%d",
         ESPHOME_PROJECT_VERSION, esp_ota_get_running_partition()->label, build, unsigned(appliances.size()),
-        pairs, address, enrollment_open() ? 2 : 0, controller_stats.online.load(), controller_stats.aux_off.load(),
+        pairs, address, unsigned(wifi::global_wifi_component->has_sta()), enrollment_open() ? 2 : 0, controller_stats.online.load(), controller_stats.aux_off.load(),
         pm.min_freq_mhz, pm.max_freq_mhz, pm.light_sleep_enable, status_poll_seconds);
     std::string body(header);
     for (size_t i = 0; i < appliances.size(); ++i) {
@@ -207,8 +207,12 @@ std::string preview(const std::string &body) {
     if (!combine_profiles(combined, incoming, verified)) return "FULL";
     review.proposal = encode_appliances(combined);
     review.ticket = random_hex();
-    review.confirm_by = esp_timer_get_time() + 120 * second_us;
-    return "OK " + std::to_string(verified) + " " + review.ticket;
+    const auto now = esp_timer_get_time();
+    const auto remaining = (int64_t(setup_until.load()) * second_us - now) / second_us;
+    const auto ttl = std::min<int64_t>(120, remaining);
+    if (ttl <= 0) return "EXPIRED";
+    review.confirm_by = now + ttl * second_us;
+    return "OK " + std::to_string(verified) + " " + review.ticket + " " + std::to_string(ttl);
 }
 
 void setup_request(httpd_req_t *req, const std::string &body) {
@@ -242,7 +246,8 @@ void setup_request(httpd_req_t *req, const std::string &body) {
     } else {
         for (const auto &route : cloud_client::routes) {
             if (path == route.local) {
-                cloud_client::send(req, route.alias, body);
+                if (cloud_client::send(req, route.alias, body) != ESP_OK)
+                    httpd_sess_trigger_close(req->handle, httpd_req_to_sockfd(req));
                 return;
             }
         }
@@ -282,6 +287,7 @@ bool on_station(httpd_req_t *req) {
         !inet_ntop(AF_INET, &address, ip, sizeof(ip))) return false;
     std::string domain = App.get_name().c_str();
     domain += ".local";
+    for (auto &c : host) c = char(std::tolower(static_cast<unsigned char>(c)));
     return host == std::string(ip) || host == std::string(ip) + ":80" || host == domain || host == domain + ":80";
 }
 
@@ -400,7 +406,7 @@ void Guard::open_enrollment() {
 }
 
 void Guard::restart_after_save() {
-    defer([] { App.safe_reboot(); });
+    set_timeout("guard-restart", 500, [] { App.safe_reboot(); });
 }
 
 void Guard::rescan() {

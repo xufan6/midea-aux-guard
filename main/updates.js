@@ -10,7 +10,7 @@ function renderWindow(){
   const open=seconds>0;
   el('window').textContent=open?'One upload open · '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' left':
     'Locked · Tap and release BOOT to allow one upload for 10 minutes.';
-  el('send').disabled=busy||!open||!fileValid;
+  el('send').disabled=busy||!open||!fileValid||['checking','uploading','installing'].includes(current?.updates);
 }
 function renderUpdate(s){
   current=s;
@@ -24,7 +24,6 @@ function renderUpdate(s){
   el('install').disabled=busy;
   el('install').textContent='Install v'+s.latest;
   el('image').disabled=busy||running;
-  if(running)el('send').disabled=true;
   if(!busy){
     const text={idle:'',current:'No newer release found.',available:'Version '+s.latest+' is available.',
       checking:'Checking for updates…',invalid:'Release details do not match this controller.',
@@ -61,6 +60,7 @@ async function confirmBoot(before,build,version){
     try{s=await readStatus();}catch{continue;}
     renderUpdate(s);
     if(s.slot===before.slot){
+      if(s.updates==='idle')throw Error('The original partition is running. The update did not start or was rolled back.');
       if(['failed','rejected'].includes(s.updates))throw Error('Update failed. The previous firmware is still running.');
       if(s.updates==='installing')notice('Installing… '+s.update_pct+'%');
       continue;

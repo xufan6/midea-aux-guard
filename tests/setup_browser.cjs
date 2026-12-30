@@ -79,7 +79,7 @@ async function enrollment(browser, scenario, width) {
             reads++;
             if (reads === 1) return route.abort();
             const suffix = scenario === 'same-suffix' && reads >= 3 ? '0011' : '0022';
-            return text('version=0.0.0 setup_step=0 portal=0 devices=3 online=1 wifi=1 slot=ota_0 ip=192.168.10.50 ' +
+            return text('version=0.0.0 setup_step=0 devices=3 online=1 wifi=1 slot=ota_0 ip=192.168.10.50 ' +
                 'chip_temp_c=42.3 wifi_rssi_dbm=-64 uptime_s=80 aux_off=5 cpu_min_mhz=40 cpu_max_mhz=80 ' +
                 'auto_light_sleep=1 heap_internal_free_bytes=96000 poll_s=30 ac1=TEST0001,0011,online ' +
                 'ac1_name=Bedroom ac1_room=Bedroom ac2=TEST0002,' + suffix + ',offline ac2_name=Desk%20AC ' +
@@ -113,7 +113,7 @@ async function enrollment(browser, scenario, width) {
                     !data.includes(Buffer.from('Study'))) errors.push('Missing AC labels');
                 if (scenario === 'full') return text('FULL');
                 if (scenario === 'late-review') return text('EXPIRED');
-                return text('OK ' + (scenario === 'offline' ? 0 : 1) + ' ' + code);
+                return text('OK ' + (scenario === 'offline' ? 0 : 1) + ' ' + code + ' 53');
             }
             if (url === lan + '/commit' && req.postData() === code) {
                 commits++;
@@ -155,6 +155,8 @@ async function enrollment(browser, scenario, width) {
             assert.equal(commits, 0);
         } else {
             await page.locator('#review').waitFor();
+            assert.match(await page.locator('#clock').innerText(), /^Confirm within 0:5[0-3]$/);
+            assert.equal(await page.locator('#review-summary').innerText(),'Ready to save 3 ACs.');
             await fits();
             assert.equal(await page.locator('#readings .row').count(), 3);
             assert(await page.locator('#offline-note').isVisible());
@@ -191,7 +193,7 @@ async function enrollment(browser, scenario, width) {
 }
 
 
-const before='version=0.4.0 slot=ota_0 portal=0 setup_step=0 uptime_s=60 devices=1 wifi=1 pairs=2 online=1 ac1=00000000,1234,online';
+const before='version=0.4.0 slot=ota_0 setup_step=0 uptime_s=60 devices=1 wifi=1 pairs=2 online=1 ac1=00000000,1234,online';
 async function activityPage(browser) {
   const page = await browser.newPage({viewport:{width:320,height:780},timezoneId:'Asia/Shanghai'});
   await page.clock.setFixedTime(new Date('2026-05-12T00:00:45+08:00'));
@@ -239,7 +241,7 @@ async function activityPage(browser) {
 async function updates(browser) {
   const page = await browser.newPage({viewport:{width:320,height:760}});
   page.setDefaultTimeout(8000);
-  let seconds=0, state='idle', checks=0, confirms=0;
+  let seconds=0, state='idle', checks=0, confirms=0, installs=0;
   const unexpected=[];
   page.on('dialog', async d=>{confirms++; await d.dismiss();});
   await page.route('**/*', route=>{
@@ -252,6 +254,9 @@ async function updates(browser) {
     if(url===lan+'/firmware/check' && r.method()==='POST' && /^\d{10}$/.test(r.postData())
        && r.headers()['x-aux-guard']==='update'){
       state='available';checks++;return route.fulfill({body:'OK'});
+    }
+    if(url===lan+'/firmware/install' && r.method()==='POST' && r.postData()==='0.4.1'){
+      state='idle';installs++;return route.fulfill({body:'OK'});
     }
     unexpected.push(r.method()+' '+url);return route.abort();
   });
@@ -281,6 +286,11 @@ async function updates(browser) {
   seconds=0;
   await page.click('#refresh');
   await page.getByText('Locked',{exact:false}).waitFor();
+  page.removeAllListeners('dialog');
+  page.once('dialog',d=>d.accept());
+  await page.click('#install');
+  await page.getByText('or was rolled back',{exact:false}).waitFor();
+  assert.equal(installs,1);
   assert.deepEqual(unexpected,[]);
   await page.close();
   console.log('PASS update check, cancellation, physical gate display, wrong chip and mobile width');

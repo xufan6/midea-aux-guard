@@ -18,11 +18,6 @@ public:
         offset_ += count;
         return true;
     }
-    bool read_bytes(Bytes &output, size_t count) {
-        if (left() < count) return false;
-        output.resize(count);
-        return read(output.data(), count);
-    }
     size_t left() const { return data_.size() - offset_; }
 private:
     const Bytes &data_;
@@ -59,8 +54,7 @@ inline std::string encoded_label(const std::string &text) {
 
 inline bool read_appliances(const Bytes &data, std::vector<Appliance> &result) {
     Reader input(data);
-    const unsigned version = input.byte();
-    if (version != 1 && version != 2) return false;
+    if (input.byte() != 2) return false;
     const unsigned count = input.byte();
     if (!count || count > max_appliances) return false;
     std::vector<Appliance> parsed;
@@ -81,7 +75,7 @@ inline bool read_appliances(const Bytes &data, std::vector<Appliance> &result) {
             if (!input.read(pair.token.data(), pair.token.size()) || !input.read(pair.key.data(), pair.key.size()))
                 return false;
         }
-        if (version == 2 && (!read_label(input, item.name) || !read_label(input, item.room))) return false;
+        if (!read_label(input, item.name) || !read_label(input, item.room)) return false;
         parsed.push_back(std::move(item));
     }
     if (input.left()) return false;

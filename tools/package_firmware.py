@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 
@@ -16,6 +17,8 @@ def package(build: Path, output: Path) -> str:
             or re.search(r"^#define USE_(API|OTA_VERSION|WEBSERVER_OTA)\b", defines, re.M)):
         raise ValueError("Expected a universal Aux Guard build")
     version = version[1]
+    if os.getenv("GITHUB_REF_TYPE") == "tag" and os.getenv("GITHUB_REF_NAME") != f"v{version}":
+        raise ValueError("Release tag must match the firmware version")
     app = (build / "build/firmware.ota.bin").read_bytes()
     factory = (build / "build/firmware.factory.bin").read_bytes()
     if (not 320 <= len(app) <= 0x1E0000 or len(app) % 16 or app[0] != 0xE9
@@ -30,6 +33,8 @@ def package(build: Path, output: Path) -> str:
     installer, ota = prefix + ".factory.bin", prefix + ".ota.bin"
     manifest = {
         "name": "Midea Aux Guard", "version": version,
+        "new_install_improv_wait_time": 0,
+        "new_install_prompt_erase": False,
         "builds": [{
             "chipFamily": "ESP32-S3",
             "parts": [{"path": installer, "offset": 0}],
@@ -40,6 +45,9 @@ def package(build: Path, output: Path) -> str:
     (output / installer).write_bytes(factory)
     (output / ota).write_bytes(app)
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    names = (installer, ota, "manifest.json")
+    checksums = "".join(f"{hashlib.sha256((output / n).read_bytes()).hexdigest()}  {n}\n" for n in names)
+    (output / "SHA256SUMS").write_text(checksums)
     return version
 
 

@@ -71,6 +71,7 @@ bool receive(httpd_req_t *req, uint8_t *buf, size_t size, int64_t end) {
     while (size) {
         if (now() >= end || !station_only()) return false;
         const int n = httpd_req_recv(req, reinterpret_cast<char *>(buf), size);
+        if (n == HTTPD_SOCK_ERR_TIMEOUT) continue;
         if (n <= 0) return false;
         size -= n;
         buf += n;
@@ -155,7 +156,7 @@ void close_upload() {
 void tick(bool hotspot) {
     std::lock_guard<std::mutex> guard(lock);
     if (hotspot || !::network.address) window.close();
-    if (state == "checking" && (now() >= deadline || updater->status_has_error())) finish("failed");
+    if (state == "checking" && deadline && (now() >= deadline || updater->status_has_error())) finish("failed");
     if (state == "available" && now() >= deadline) {
         latest.clear();
         state = "idle";
@@ -187,7 +188,10 @@ esp_err_t upload(httpd_req_t *req) {
             }
         }
     }
-    if (!accepted) return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Press BOOT for one upload");
+    if (!accepted) {
+        httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Press BOOT for one upload");
+        return ESP_FAIL;  // Close without draining an unauthorized image.
+    }
     httpd_req_t *copy{};
     if (httpd_req_async_handler_begin(req, &copy) == ESP_OK) {
         if (xTaskCreate(upload_task, "guard-upload", 12288, copy, 3, nullptr) == pdPASS) return ESP_OK;
@@ -227,7 +231,7 @@ void command(httpd_req_t *req, const std::string &body) {
         if (check) {
             latest.clear();
             state = "checking";
-            deadline = now() + 35000;
+            deadline = 0;  // Arm in the main loop after clearing any previous error.
         } else {
             window.close();
             state = "installing";
@@ -262,6 +266,10 @@ void Guard::run_update(int64_t epoch) {
                 settimeofday(&timestamp, nullptr);
             }
             firmware_update_->status_clear_error();
+            {
+                std::lock_guard<std::mutex> guard(lock);
+                deadline = now() + 35000;
+            }
             firmware_update_->check();
         } else {
             firmware_update_->perform(false);

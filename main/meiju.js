@@ -211,9 +211,9 @@ function expireReview(){
   el('clock').classList.add('expired');
   el('save').textContent='Read AC status again';
 }
-function startReview(){
+function startReview(ttl){
   clearInterval(reviewTimer);
-  const end=Date.now()+120000;
+  const end=Date.now()+ttl*1000;
   el('clock').classList.remove('expired');
   el('save').textContent='Save and restart';
   function tick(){
@@ -237,7 +237,7 @@ async function readStatus(){
     const data=await post('/verify',payload);
     if(data==='EXPIRED')fail('Setup expired. '+reopen);
     if(data==='FULL')fail('The board holds eight ACs in total. Select fewer new ACs and try again.');
-    const match=/^OK (\d+) ([a-f0-9]{32})$/.exec(data);
+    const match=/^OK (\d+) ([a-f0-9]{32}) (\d+)$/.exec(data);
     if(!match)fail('Could not read the selection. Sign in again and retry.');
     ticket=match[2];const mask=Number(match[1]);
     el('readings').replaceChildren();
@@ -249,9 +249,9 @@ async function readStatus(){
     });
     el('offline-note').hidden=!offline;
     el('missing-note').hidden=!missing;
-    el('review-summary').textContent='Ready to save Wi-Fi and '+chosen.length+(chosen.length===1?' AC.':' ACs.');
+    el('review-summary').textContent='Ready to save '+chosen.length+(chosen.length===1?' AC.':' ACs.');
     el('choose').hidden=true;el('review').hidden=false;el('title').textContent='Review and save';message('');
-    startReview();resetScroll();
+    startReview(Number(match[3]));resetScroll();
   }catch(e){message(e.message);}
   finally{payload?.fill(0);busy(false);}
 }
@@ -269,7 +269,7 @@ async function checkRestart(expected){
       const r=await fetch('/status',{cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
       if(!r.ok)continue;
       const state=Object.fromEntries((await r.text()).trim().split(/\s+/).map(field=>field.split('=')));
-      if(state.setup_step!=='0'||state.portal!=='0'||!(Number(state.wifi)>0)||!(Number(state.devices)>=expected.length))continue;
+      if(state.setup_step!=='0'||!(Number(state.wifi)>0)||!(Number(state.devices)>=expected.length))continue;
       const saved=Array.from({length:Number(state.devices)},(_,i)=>state['ac'+(i+1)]?.split(',')[1]);
       // Each status row can match only one AC, even when ID suffixes coincide.
       if(!expected.every(id=>{

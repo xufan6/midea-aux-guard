@@ -6,6 +6,10 @@
 
 以[美的 KFR-35GW/WCBD3@](https://assets.midea.com/ImageStore/109102/instructions/4294219d6ec7a290e8b6556edf3f1ac1.pdf#page=9) 为例，电辅热额定功率为 **1,050 W**，按额定功率工作一小时就用 **1.05 度电**。辅热按需工作，实际节电量取决于加热器运行时间。低温时关闭辅热可能让房间升温变慢。
 
+## 首次安装
+
+已刷好固件可以直接用手机初始化。空白板用电脑 Chrome 或 Edge 打开[网页刷机](https://xufan6.github.io/midea-aux-guard/)，先核对页面显示的版本，再连接 USB 数据线、选择 S3 串口并确认安装。**首次安装会擦除整块板。** 已经配网的设备请从板上 Status 页升级。实验分支的本地构建不会更新线上网页。
+
 ## 用手机初始化
 
 [通用固件](aux-guard.yaml)适用于 4 MB 的 ESP32-S3 SuperMini。刷好后只需手机，不用电脑、升级码或自备密钥。板子和支持美的 V3 局域网协议的空调应在同一可信局域网，2.4 GHz Wi-Fi 需允许设备互访和广播。不同机型请先实测。
@@ -31,7 +35,7 @@
 
 ## 在 [Status](http://midea-aux-guard.local/) 升级
 
-- **官方更新**　点 **Check for updates** 查看版本，再点 **Install** 并确认，无需按键。ESPHome 只在用户请求时联网检查和下载。[清单地址](https://xufan6.github.io/midea-aux-guard/firmware/manifest.json)已固定，本地实验阶段尚未部署。清单和固件均通过 HTTPS 校验服务器证书，只接受预期路径，不跟随重定向。板子没有当前时间时，使用手机提供的时间校验证书。
+- **官方更新**　点 **Check for updates** 查看版本，再点 **Install** 并确认，无需按键。ESPHome 只在用户请求时联网检查和下载。[清单地址](https://xufan6.github.io/midea-aux-guard/firmware/manifest.json)已固定，只有发布并部署此版本后，板子才能从对应地址拉取更新。清单和固件均通过 HTTPS 校验服务器证书，只接受预期路径，不跟随重定向。板子没有当前时间时，使用手机提供的时间校验证书。
 - **手动上传**　展开 **Upload an OTA file**，选适配 ESP32-S3 的 `.ota.bin`，也可以用自己编译的可信固件。轻按 BOOT 约半秒后松开，看到倒计时再点 **Upload and restart** 并确认。板子开始接收就消耗本次授权，传输失败也要重新按键。超时、断网或重启会关闭窗口。配网热点期间禁止上传。不要选整机镜像。
 
 升级期间保持通电。兼容的应用写入另一分区，保留 Wi-Fi 和空调配置。ESP-IDF 校验镜像与芯片。重启后网页会核对分区、版本或构建标识及配置数量，请至少等 45 秒完成启动验证。启动失败时引导程序可回滚。自编固件可能缺少这些功能，必要时用 USB 恢复。
@@ -59,6 +63,12 @@ python3.12 -m venv .venv-web
 ```
 
 `dist/firmware/` 包含首次刷机镜像、OTA 应用和 ESPHome 清单。空白 S3 可将 `.factory.bin` 写入地址 0。更换[分区布局](partitions.csv)前先备份并擦除整片 Flash。用 ESPHome 通过 USB 刷入时，请选择正确的串口，例如 `.venv/bin/esphome upload aux-guard.yaml --device /dev/ttyACM0`。只分发通用固件。
+
+## 构建与发布
+
+[GitHub Actions](.github/workflows/firmware.yml) 在拉取请求和 `main` 更新时运行测试，只构建通用固件。推送与 YAML 版本匹配的 `vX.Y.Z` 标签才会创建 Release 并部署 Pages。网页首次安装和板载 HTTPS 更新共用 `firmware/manifest.json`。Release 同时附带两份镜像、清单和 `SHA256SUMS`。
+
+编译打包后运行 `.venv/bin/python tools/build_site.py`，再用 `python3 -m http.server 8000 --bind 127.0.0.1 --directory _site` 预览。安装 Playwright 和 Chromium 后运行 `node tests/installer_browser.cjs`，用模拟串口验证安装确认和镜像校验。
 
 ## 在自己的 ESPHome 工程里使用
 
@@ -101,7 +111,7 @@ midea_aux_guard:
 需要 C++17 编译器。最后一项需要先生成网页，并安装 Playwright 和 Chromium。编译测试使用模拟设备，省去 API 和网页。
 
 ```sh
-.venv/bin/python -m unittest discover -s tests
+.venv-web/bin/python -m unittest discover -s tests
 PATH="$PWD/.venv/bin:$PATH" .venv/bin/python tests/check_config.py
 .venv/bin/esphome compile tests/guard-core.yaml
 node tests/setup_browser.cjs

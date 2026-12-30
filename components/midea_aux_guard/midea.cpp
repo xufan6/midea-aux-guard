@@ -44,6 +44,7 @@ struct Device {
     const Appliance *profile{};
     Endpoint endpoint{};
     unsigned attempts{};
+    const DeviceCredential *active{};  // protected by activity_lock
 };
 std::vector<Device> devices;
 std::array<AcActivity, max_appliances> activity;
@@ -57,7 +58,7 @@ struct Socket {
     ~Socket() { if (fd >= 0) close(fd); }
 };
 
-Endpoint address_of(Device &device) {
+Endpoint address_of(const Device &device) {
     portENTER_CRITICAL(&endpoints_lock);
     Endpoint address = device.endpoint;
     portEXIT_CRITICAL(&endpoints_lock);
@@ -364,12 +365,13 @@ private:
     }
 };
 
-bool maintain(Session &session, Device &device, Endpoint endpoint) {
+bool maintain(Session &session, Device &device, Endpoint endpoint, const DeviceCredential &credential) {
     Bytes last;
     auto &attempts = device.attempts;
     const size_t index = &device - devices.data();
     auto record = [&](const Bytes &frame, std::optional<Readback> result = {}) {
         std::lock_guard<std::mutex> guard(activity_lock);
+        device.active = &credential;
         activity[index].observe(frame, millis_now() / 1000, result);
     };
     int64_t timer_wait_started = 0;
@@ -394,7 +396,7 @@ bool maintain(Session &session, Device &device, Endpoint endpoint) {
         if (!healthy) {
             ++controller_stats.online;
             healthy = true;
-            ESP_LOGI(tag, "%s connected", device.profile->model.data());
+            ESP_LOGI(tag, "AC %u connected", unsigned(index + 1));
         }
         next_query = millis_now() + status_poll_seconds * 1000;
         next_heartbeat = next_query - 15000;
@@ -424,9 +426,8 @@ bool maintain(Session &session, Device &device, Endpoint endpoint) {
                 if (result == Readback::mismatch) {
                     ESP_LOGW(tag, "%s unexpected settings after write", device.profile->model.data());
                 } else if (result == Readback::confirmed) {
-                    controller_stats.last_device_suffix = device.profile->id % 10000;
                     ++controller_stats.aux_off;
-                    ESP_LOGI(tag, "%s auxiliary heat off, read back", device.profile->model.data());
+                    ESP_LOGI(tag, "AC %u auxiliary heat off, read back", unsigned(index + 1));
                 }
                 current = std::move(verified);
                 timer_wait_started = 0;
@@ -437,6 +438,7 @@ bool maintain(Session &session, Device &device, Endpoint endpoint) {
     if (healthy) {
         std::lock_guard<std::mutex> guard(activity_lock);
         activity[index].online = false;
+        device.active = nullptr;
         --controller_stats.online;
     }
     return healthy;
@@ -453,10 +455,10 @@ void worker(void *argument) {
             const auto candidate = next_candidate++ % credentials.size();
             if (connect_to(socket, endpoint.address)) {
                 Session session(socket.fd, device.profile->id);
-                if (session.authenticate(credentials[candidate]) && maintain(session, device, endpoint)) {
+                if (session.authenticate(credentials[candidate]) && maintain(session, device, endpoint, credentials[candidate])) {
                     next_candidate = candidate;
                 } else {
-                    ESP_LOGW(tag, "%s waiting for V3 status", device.profile->model.data());
+                    ESP_LOGW(tag, "AC %u waiting for V3 status", unsigned(&device - devices.data() + 1));
                 }
             }
         }
@@ -531,7 +533,22 @@ unsigned check_appliances(const std::vector<Appliance> &profiles, int64_t deadli
     unsigned verified = 0;
     for (size_t index = 0; index < targets.size(); ++index) {
         const auto &target = targets[index];
-        if (!target.endpoint.address || generation != network.generation) continue;
+        if (generation != network.generation) break;
+        // Reuse a recent authenticated reply for this exact credential during
+        // re-enrollment. A second TCP login can displace the controller.
+        {
+            std::lock_guard<std::mutex> guard(activity_lock);
+            for (size_t i = 0; i < devices.size(); ++i) {
+                const Device &running = devices[i];
+                if (running.profile->id != target.profile->id || !running.active ||
+                    millis_now() / 1000 - activity[i].seen > status_poll_seconds ||
+                    address_of(running).generation != generation) continue;
+                for (const auto &pair : target.profile->credentials)
+                    if (pair.token == running.active->token && pair.key == running.active->key)
+                        verified |= 1U << index;
+            }
+        }
+        if ((verified & (1U << index)) || !target.endpoint.address) continue;
         for (const auto &credential : target.profile->credentials) {
             if (deadline_us && esp_timer_get_time() >= deadline_us) return verified;
             Socket socket;
