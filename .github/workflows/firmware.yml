@@ -31,12 +31,13 @@ jobs:
           npm install --no-save --no-package-lock --ignore-scripts playwright@1.62.1
           npx --no-install playwright install --with-deps chromium --only-shell
           node tests/setup_browser.cjs
-      - name: Build the universal ESPHome firmware
+      - name: Build the ESP32-S3 and ESP32-C3 firmware
         run: |
           python -m venv .venv
           .venv/bin/python -m pip install 'esphome==2026.12.0'
           PATH="$PWD/.venv/bin:$PATH" .venv/bin/python tests/check_config.py
           .venv/bin/esphome compile aux-guard.yaml
+          .venv/bin/esphome compile aux-guard-c3.yaml
       - name: Check images and stage the static site
         run: |
           python tools/package_firmware.py
@@ -73,10 +74,10 @@ jobs:
           sha256sum -c SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "Midea Aux Guard $GITHUB_REF_NAME" \
-            --notes 'ESP32-S3 SuperMini · 4 MB flash
+            --notes 'ESP32-C3 and ESP32-S3 SuperMini · 4 MB flash
 
-          - **First install** — Use the [USB installer](https://xufan6.github.io/midea-aux-guard/) or write the factory binary at address 0. This erases the board.
-          - **Keep settings** — On a compatible controller, use Status to check for updates. For local upload select the OTA binary and tap BOOT once.
+          - **First install** — Use the [USB installer](https://xufan6.github.io/midea-aux-guard/) or write the factory binary for your chip at address 0. This erases the board.
+          - **Keep settings** — On a compatible controller, use Status to check for updates. For local upload select the OTA binary for your chip and tap BOOT once.
           - **Verification** — Check downloads against SHA256SUMS.' \
             *.factory.bin *.ota.bin manifest.json SHA256SUMS
 

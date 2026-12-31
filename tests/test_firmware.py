@@ -24,10 +24,13 @@ class FirmwareTests(unittest.TestCase):
     def test_setup_portal(self):
         self.compile_and_run("test_portal.cpp")
 
-    def test_update_policy(self):
-        self.compile_and_run("test_update_policy.cpp")
+    def test_s3_update_policy(self):
+        self.compile_and_run("test_update_policy.cpp", "-DCONFIG_IDF_TARGET_ESP32S3=1")
 
-    def compile_and_run(self, filename):
+    def test_c3_update_policy(self):
+        self.compile_and_run("test_update_policy.cpp", "-DCONFIG_IDF_TARGET_ESP32C3=1")
+
+    def compile_and_run(self, filename, *extra_flags):
         root = Path(__file__).resolve().parents[1]
         compiler = os.environ.get("CXX", "c++")
         flags = ["-std=c++17", "-Wall", "-Wextra", "-Itests/stubs", "-Icomponents/midea_aux_guard"]
@@ -39,6 +42,6 @@ class FirmwareTests(unittest.TestCase):
                 flags.extend(["-nostdinc++", "-isystem", str(headers)])
         with TemporaryDirectory() as tmp:
             executable = Path(tmp) / "test"
-            subprocess.run([compiler, *flags, root / "tests" / filename, "-o", executable],
+            subprocess.run([compiler, *flags, *extra_flags, root / "tests" / filename, "-o", executable],
                            cwd=root, check=True)
             subprocess.run([executable], cwd=tmp, check=True)

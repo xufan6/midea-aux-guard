@@ -32,21 +32,24 @@ async function test(browser) {
   assert.equal(manifest.name,'Midea Aux Guard');
   assert.equal(manifest.new_install_improv_wait_time,0);
   assert.equal(manifest.new_install_prompt_erase,false);
-  assert.equal(manifest.builds.length,1);
-  const [build]=manifest.builds, name='aux-guard-s3-v'+manifest.version;
-  assert.equal(build.chipFamily,'ESP32-S3');
-  assert.deepEqual(build.parts,[{path:name+'.factory.bin',offset:0}]);
-  assert.equal(build.ota.path,name+'.ota.bin');
   assert.equal(await page.locator('.meta a').textContent(),'v'+manifest.version);
   assert.equal(await page.locator('esp-web-install-button').getAttribute('manifest'),'./firmware/manifest.json');
-  for (const part of [build.parts[0],build.ota]) {
-    const expected=fs.readFileSync('dist/firmware/'+part.path);
-    if(part===build.ota)assert.equal(crypto.createHash('md5').update(expected).digest('hex'),part.md5);
-    const hash=await page.evaluate(async path=>{
-      const data=await (await fetch(new URL(path,new URL('./firmware/manifest.json',location.href)))).arrayBuffer();
-      return [...new Uint8Array(await crypto.subtle.digest('SHA-256',data))].join(',');
-    },part.path);
-    assert.equal(hash,[...crypto.createHash('sha256').update(expected).digest()].join(','));
+  assert.deepEqual(manifest.builds.map(b=>b.chipFamily),['ESP32-C3','ESP32-S3']);
+  for(const build of manifest.builds){
+    const c3=build.chipFamily==='ESP32-C3';
+    const name='aux-guard-'+(c3?'c3':'s3')+'-v'+manifest.version;
+    assert.deepEqual(build.parts,[{path:name+'.factory.bin',offset:0}]);
+    assert.equal(build.ota.path,name+'.ota.bin');
+    for (const part of [build.parts[0],build.ota]) {
+      const expected=fs.readFileSync('dist/firmware/'+part.path);
+      assert.equal(expected.readUInt16LE(12),c3?5:9);
+      if(part===build.ota)assert.equal(crypto.createHash('md5').update(expected).digest('hex'),part.md5);
+      const hash=await page.evaluate(async path=>{
+        const data=await (await fetch(new URL(path,new URL('./firmware/manifest.json',location.href)))).arrayBuffer();
+        return [...new Uint8Array(await crypto.subtle.digest('SHA-256',data))].join(',');
+      },part.path);
+      assert.equal(hash,[...crypto.createHash('sha256').update(expected).digest()].join(','));
+    }
   }
   for(const width of [320,820]){
     await page.setViewportSize({width,height:960});
@@ -57,7 +60,7 @@ async function test(browser) {
   await page.getByText(/All data on the device will be erased/).waitFor();
   assert.equal(await page.evaluate(()=>window.opens),1);
   assert.deepEqual(errors,[]);
-  console.log('PASS Web Serial chooser, factory erase confirmation, responsive layout and both image hashes');
+  console.log('PASS Web Serial chooser, factory erase confirmation, responsive layout and all four C3/S3 image hashes');
 }
 (async()=>{
   const browser=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{});

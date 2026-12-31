@@ -8,7 +8,10 @@
 #include "esphome/components/ota/ota_backend_factory.h"
 #include "esp_app_format.h"
 #include "esp_app_desc.h"
+#include "esp_ota_ops.h"
 #include "esp_timer.h"
+#include <algorithm>
+#include <sys/socket.h>
 #include "esp_wifi.h"
 #include <cstring>
 #include <mutex>
@@ -27,6 +30,7 @@ UploadWindow window;
 std::string state = "idle", latest;
 int64_t deadline{};
 unsigned progress{};
+bool boot_ready{}, retry_clock{};
 int64_t now() { return esp_timer_get_time() / 1000; }
 
 bool station_only() {
@@ -51,6 +55,7 @@ void on_state() {
     std::lock_guard<std::mutex> guard(lock);
     if (state == "checking") {
         const auto result = offer();
+        if (result != Offer::invalid) retry_clock = false;
         if (result == Offer::newer && updater->state == update::UPDATE_STATE_AVAILABLE) {
             latest = updater->update_info.latest_version;
             finish("available");
@@ -93,7 +98,7 @@ bool write_image(httpd_req_t *req) {
     uint32_t magic;
     std::memcpy(&image, buf, sizeof(image));
     std::memcpy(&magic, buf + header, sizeof(magic));
-    if (image.magic != ESP_IMAGE_HEADER_MAGIC || image.chip_id != ESP_CHIP_ID_ESP32S3 ||
+    if (image.magic != ESP_IMAGE_HEADER_MAGIC || image.chip_id != CONFIG_IDF_FIRMWARE_CHIP_ID ||
         image.hash_appended != 1 || magic != ESP_APP_DESC_MAGIC_WORD) return false;
 
     auto writer = ota::make_ota_backend();
@@ -118,16 +123,15 @@ void upload_task(void *arg) {
     if (ok) {
         httpd_resp_sendstr(req, "OK");
     } else {
+        httpd_resp_set_hdr(req, "Connection", "close");
         httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Image rejected or transfer interrupted");
+        // Stop receiving before the HTTP server resumes ownership of this socket.
+        shutdown(httpd_req_to_sockfd(req), SHUT_RDWR);
     }
-    const int fd = httpd_req_to_sockfd(req);
-    auto server = req->handle;
     httpd_req_async_handler_complete(req);
     if (ok) {
         controller->restart_after_save();
     } else {
-        // Discard any unread bytes on an incomplete or rejected request.
-        httpd_sess_trigger_close(server, fd);
         std::lock_guard<std::mutex> guard(lock);
         finish("rejected");
     }
@@ -155,8 +159,15 @@ void close_upload() {
 
 void tick(bool hotspot) {
     std::lock_guard<std::mutex> guard(lock);
+    // ESPHome confirms the new slot after safe_mode's boot interval.
+    if (!boot_ready) {
+        esp_ota_img_states_t image_state;
+        boot_ready = esp_ota_get_state_partition(esp_ota_get_running_partition(), &image_state) == ESP_OK &&
+                     image_state == ESP_OTA_IMG_VALID;
+    }
     if (hotspot || !::network.address) window.close();
-    if (state == "checking" && deadline && (now() >= deadline || updater->status_has_error())) finish("failed");
+    if ((state == "checking" || state == "installing") && deadline &&
+        (now() >= deadline || updater->status_has_error())) finish("failed");
     if (state == "available" && now() >= deadline) {
         latest.clear();
         state = "idle";
@@ -166,18 +177,20 @@ void tick(bool hotspot) {
 std::string status() {
     std::lock_guard<std::mutex> guard(lock);
     return "\nupdates=" + state + " latest=" + (latest.empty() ? "-" : latest) +
-           " update_pct=" + std::to_string(progress) +
+           " boot_ready=" + std::to_string(boot_ready) + " update_pct=" + std::to_string(progress) +
            " upload_s=" + std::to_string(window.remaining(now(), ::network.generation));
 }
 
 esp_err_t upload(httpd_req_t *req) {
     if (!station_only() || !header_is(req, "X-Aux-Guard", "upload") ||
-        !header_is(req, "Content-Type", "application/octet-stream") || req->content_len == 0)
-        return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Upload unavailable");
+        !header_is(req, "Content-Type", "application/octet-stream") || req->content_len == 0) {
+        httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Upload unavailable");
+        return ESP_FAIL;
+    }
     bool accepted = false;
     {
         std::lock_guard<std::mutex> guard(lock);
-        if (window.remaining(now(), ::network.generation) && !pending->exchange(true)) {
+        if (boot_ready && window.remaining(now(), ::network.generation) && !pending->exchange(true)) {
             accepted = window.consume(now(), ::network.generation);
             if (accepted) {
                 state = "uploading";
@@ -199,7 +212,8 @@ esp_err_t upload(httpd_req_t *req) {
     }
     std::lock_guard<std::mutex> guard(lock);
     finish("failed");
-    return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Upload unavailable");
+    httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Upload unavailable");
+    return ESP_FAIL;
 }
 
 void command(httpd_req_t *req, const std::string &body) {
@@ -222,7 +236,7 @@ void command(httpd_req_t *req, const std::string &body) {
     }
     {
         std::lock_guard<std::mutex> guard(lock);
-        if ((!check && (state != "available" || body != latest || now() >= deadline)) || pending->exchange(true)) {
+        if (!boot_ready || (!check && (state != "available" || body != latest || now() >= deadline)) || pending->exchange(true)) {
             httpd_resp_set_status(req, "409 Conflict");
             httpd_resp_sendstr(req, "Check for updates again");
             return;
@@ -235,6 +249,7 @@ void command(httpd_req_t *req, const std::string &body) {
         } else {
             window.close();
             state = "installing";
+            deadline = now() + 180000;
         }
     }
     httpd_resp_sendstr(req, "OK");
@@ -245,7 +260,7 @@ void command(httpd_req_t *req, const std::string &body) {
 void Guard::allow_upload() {
     using namespace firmware;
     std::lock_guard<std::mutex> guard(lock);
-    if (station_only() && !pending->load()) window.open(now(), ::network.generation);
+    if (boot_ready && station_only() && !pending->load()) window.open(now(), ::network.generation);
 }
 
 void Guard::run_update(int64_t epoch) {
@@ -260,14 +275,16 @@ void Guard::run_update(int64_t epoch) {
             if (!valid) finish("failed");
         }
         if (!valid) return;
+        firmware_update_->status_clear_error();
         if (epoch) {
-            if (time(nullptr) < 1704067200) {
-                timeval timestamp{.tv_sec = static_cast<time_t>(epoch), .tv_usec = 0};
-                settimeofday(&timestamp, nullptr);
-            }
-            firmware_update_->status_clear_error();
             {
                 std::lock_guard<std::mutex> guard(lock);
+                // Retry a cold-start time hint if the previous HTTPS check failed.
+                if (retry_clock || time(nullptr) < 1704067200) {
+                    timeval timestamp{.tv_sec = static_cast<time_t>(epoch), .tv_usec = 0};
+                    settimeofday(&timestamp, nullptr);
+                    retry_clock = true;
+                }
                 deadline = now() + 35000;
             }
             firmware_update_->check();

@@ -268,7 +268,7 @@ async function enrollment(browser, scenario, width) {
 }
 
 
-const before='version=0.4.0 slot=ota_0 setup_step=0 uptime_s=60 devices=1 wifi=1 pairs=2 online=1 ac1=00000000,1234,online';
+const before='chip=ESP32-S3 version=0.4.0 slot=ota_0 setup_step=0 uptime_s=60 devices=1 wifi=1 pairs=2 online=1 ac1=00000000,1234,online';
 async function activityPage(browser) {
   const page = await browser.newPage({viewport:{width:320,height:780},timezoneId:'Asia/Shanghai'});
   await page.clock.setFixedTime(new Date('2026-05-12T00:00:45+08:00'));
@@ -313,10 +313,10 @@ async function activityPage(browser) {
 }
 
 
-async function updates(browser) {
+async function updates(browser,chip) {
   const page = await browser.newPage({viewport:{width:320,height:760}});
   page.setDefaultTimeout(8000);
-  let seconds=0, state='idle', checks=0, confirms=0, installs=0;
+  let ready=0,seconds=0,state='idle', checks=0, confirms=0, installs=0;
   const unexpected=[];
   page.on('dialog', async d=>{confirms++; await d.dismiss();});
   await page.route('**/*', route=>{
@@ -324,7 +324,7 @@ async function updates(browser) {
     if(url===lan+'/') return route.fulfill({body:source('status.html'),contentType:'text/html',
       headers:{'Content-Security-Policy':policy}});
     if(url===lan+'/status' && r.method()==='GET') return route.fulfill({
-      body:before+' updates='+state+' upload_s='+seconds+' latest=0.4.1'
+      body:before.replace('ESP32-S3',chip)+' boot_ready='+ready+' updates='+state+' upload_s='+seconds+' latest=0.4.1'
     });
     if(url===lan+'/firmware/check' && r.method()==='POST' && /^\d{10}$/.test(r.postData())
        && r.headers()['x-aux-guard']==='update'){
@@ -337,8 +337,14 @@ async function updates(browser) {
   });
   await page.goto(lan+'/');
   await page.click('#manual summary');
+  await page.getByText('Wait for startup confirmation',{exact:false}).waitFor();
+  assert(await page.locator('#check').isDisabled());
+  assert(await page.locator('#image').isDisabled());
+  ready=1;
+  await page.click('#refresh');
+  await page.locator('#image:enabled').waitFor();
   const file=Buffer.alloc(320);
-  file[0]=0xe9;file[12]=9;file[23]=1;file.writeUInt32LE(0xabcd5432,32);
+  file[0]=0xe9;file[12]=chip==='ESP32-C3'?5:9;file[23]=1;file.writeUInt32LE(0xabcd5432,32);
   const select=()=>page.setInputFiles('#image',{name:'test.ota.bin',mimeType:'application/octet-stream',buffer:file});
   await select();
   await page.getByText('Locked',{exact:false}).waitFor();
@@ -354,9 +360,9 @@ async function updates(browser) {
   await page.click('#send'); // dismiss, no upload
   assert.equal(confirms,2);
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  file[12]=0;
+  file[12]=chip==='ESP32-C3'?9:5;
   await select();
-  await page.getByText('Select an ESP32-S3 OTA application',{exact:false}).waitFor();
+  await page.getByText('Select an '+chip+' OTA application',{exact:false}).waitFor();
   assert(await page.locator('#send').isDisabled());
   seconds=0;
   await page.click('#refresh');
@@ -368,13 +374,13 @@ async function updates(browser) {
   assert.equal(installs,1);
   assert.deepEqual(unexpected,[]);
   await page.close();
-  console.log('PASS update check, cancellation, physical gate display, wrong chip and mobile width');
+  console.log('PASS',chip,'startup check, update cancellation, physical gate, wrong chip and mobile width');
 }
 
 (async()=>{
     const browser=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{});
     try {
-        await Promise.all([join(browser),activityPage(browser),updates(browser)]);
+        await Promise.all([join(browser),activityPage(browser),updates(browser,'ESP32-S3'),updates(browser,'ESP32-C3')]);
         for(const group of [['login','expired-session','limit','cancel'],['full','storage','late-review'],['offline','expired','same-suffix'],['auto','interaction','retry-list','short-window','back']])
             await Promise.all(group.map(s=>enrollment(browser,s,s==='offline'?1024:360)));
     } finally { await browser.close(); }

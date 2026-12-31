@@ -7,18 +7,26 @@ const notice=(text,bad=false)=>{
 };
 function renderWindow(){
   const seconds=Math.max(0,Math.ceil((expires-performance.now())/1000));
+  if(current?.boot_ready==='0'){
+    el('window').textContent='Wait for startup confirmation before pressing BOOT.';
+    el('send').disabled=true;
+    return;
+  }
   const open=seconds>0;
   el('window').textContent=open?'One upload open · '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' left':
     'Locked · Tap and release BOOT to allow one upload for 10 minutes.';
   el('send').disabled=busy||!open||!fileValid||['checking','uploading','installing'].includes(current?.updates);
 }
 function renderUpdate(s){
+  if(current && current.chip!==s.chip){
+    fileValid=false;el('image').value='';
+  }
   current=s;
   if(!s.updates)return;
   el('firmware').hidden=false;
   expires=performance.now()+Number(s.upload_s||0)*1000;
   renderWindow();
-  const running=['installing','uploading','checking'].includes(s.updates);
+  const running=s.boot_ready==='0'||['installing','uploading','checking'].includes(s.updates);
   el('check').disabled=busy||running;
   el('install').hidden=s.updates!=='available';
   el('install').disabled=busy;
@@ -29,7 +37,7 @@ function renderUpdate(s){
       checking:'Checking for updates…',invalid:'Release details do not match this controller.',
       failed:'Update failed. Check the connection and try again.',rejected:'Image rejected. Tap BOOT before retrying.',
       installing:'Installing… '+s.update_pct+'%',uploading:'Receiving… '+s.update_pct+'%'};
-    el('release').textContent=text[s.updates]||'';
+    el('release').textContent=s.boot_ready==='0'?'Waiting for startup confirmation…':text[s.updates]||'';
   }
 }
 async function updateRequest(action,value){
@@ -59,6 +67,7 @@ async function confirmBoot(before,build,version){
     let s;
     try{s=await readStatus();}catch{continue;}
     renderUpdate(s);
+    if(s.chip!==before.chip)throw Error('A different chip responded. Check the controller address.');
     if(s.slot===before.slot){
       if(s.updates==='idle')throw Error('The original partition is running. The update did not start or was rolled back.');
       if(['failed','rejected'].includes(s.updates))throw Error('Update failed. The previous firmware is still running.');
@@ -69,7 +78,7 @@ async function confirmBoot(before,build,version){
       throw Error('The controller returned a different build. Check the running version.');
     if(s.devices!==before.devices||s.wifi!==before.wifi||s.pairs!==before.pairs)
       throw Error('Firmware changed. Check the saved Wi-Fi and AC profiles.');
-    if(+s.uptime_s<46){notice('Running v'+s.version+' on '+s.slot+'. Waiting for boot validation…');continue;}
+    if(s.boot_ready!=='1'){notice('Running v'+s.version+' on '+s.slot+'. Waiting for boot validation…');continue;}
     notice('Confirmed v'+s.version+' on '+s.slot+'. Saved profile counts match.');
     el('image').value='';fileValid=false;
     return;
@@ -89,11 +98,14 @@ el('image').onchange=async()=>{
   fileValid=false;renderWindow();notice('');
   const file=el('image').files[0];
   if(!file)return;
+  const chip=current?.chip;
+  const chipId={'ESP32-C3':5,'ESP32-S3':9}[chip];
+  if(!chipId){notice('Refresh Status to identify the controller.',true);return;}
   const bytes=new Uint8Array(await file.slice(0,192).arrayBuffer());
   if(el('image').files[0]!==file)return;
-  if(file.size<320||file.size>0x1e0000||file.size%16||bytes[0]!==0xe9||bytes[12]!==9||bytes[13]!==0||
+  if(file.size<320||file.size>0x1e0000||file.size%16||bytes[0]!==0xe9||bytes[12]!==chipId||bytes[13]!==0||
      bytes[23]!==1||new DataView(bytes.buffer).getUint32(32,true)!==0xabcd5432){
-    notice('Select an ESP32-S3 OTA application (.ota.bin), not a factory image.',true);return;
+    notice('Select an '+chip+' OTA application (.ota.bin), not a factory image.',true);return;
   }
   fileBuild=Array.from(bytes.slice(176,184),x=>x.toString(16).padStart(2,'0')).join('');
   fileValid=true;renderWindow();

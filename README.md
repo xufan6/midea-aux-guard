@@ -2,17 +2,17 @@
 
 [简体中文](README.zh-CN.md) · Local ESPHome experiment v0.4.0 · [External component](components/midea_aux_guard)
 
-**Midea Aux Guard turns off auxiliary electric heat when you start heating with the remote or Meiju app.** Some Midea units enable it again after a temperature change. The ESP32-S3 checks for that too. Daily control runs on your LAN without AC modifications, an IR transmitter or Home Assistant.
+**Midea Aux Guard turns off auxiliary electric heat when you start heating with the remote or Meiju app.** Some Midea units enable it again after a temperature change. The controller checks for that too. Daily control runs on your LAN without AC modifications, an IR transmitter or Home Assistant.
 
 The electric heater in the [Midea KFR-35GW/WCBD3@](https://assets.midea.com/ImageStore/109102/instructions/4294219d6ec7a290e8b6556edf3f1ac1.pdf#page=9) alone draws **1,050 W** at rated power. That’s **1.05 kWh** per hour of actual heater use. Savings depend on heater runtime. Turning it off can slow warm-up in cold weather.
 
 ## First installation
 
-Already flashed? Go straight to phone setup. For a blank board, open the [USB installer](https://xufan6.github.io/midea-aux-guard/) in desktop Chrome or Edge. Check the version shown, connect a USB data cable, select the S3 port and confirm. **Installation erases the board.** Use the controller’s Status page to keep settings. Local experiment builds do not update the hosted page.
+Already flashed? Go straight to phone setup. For a blank board, open the [USB installer](https://xufan6.github.io/midea-aux-guard/) in desktop Chrome or Edge. Check the version shown, connect a USB data cable, select the right serial port and confirm. The installer detects the chip and chooses the image. **Installation erases the board.** Use the controller’s Status page to keep settings. Local experiment builds do not update the hosted page.
 
 ## Set up with a phone
 
-[Aux Guard](aux-guard.yaml) runs on the 4 MB ESP32-S3 SuperMini. Once flashed, the universal build only needs a phone for setup. It requires no update code or user-managed keys. Use a trusted 2.4 GHz Wi-Fi LAN that allows broadcasts and communication with your Midea V3 ACs. Check your model before relying on automatic control.
+The 4 MB [ESP32-C3 SuperMini](aux-guard-c3.yaml) and [ESP32-S3 SuperMini](aux-guard.yaml) share the same features. Each chip needs its own firmware. Once flashed, the board only needs a phone for setup. It requires no update code or user-managed keys. Use a trusted 2.4 GHz Wi-Fi LAN that allows broadcasts and communication with your Midea V3 ACs. Check your model before relying on automatic control.
 
 1. Connect to the open **AuxSetup** hotspot. If no page opens, visit [192.168.4.1](http://192.168.4.1/). Select your network, enter its password and tap **Copy link and connect**. If copying is blocked, long-press the setup link to copy it and tap **Connect**. Wi-Fi saves immediately, independently of Meiju enrollment. If it fails, reconnect to AuxSetup and correct the password. Power-cycle to reopen an expired five-minute window. A saved network gets 90 seconds to connect before fallback. Once connected, later outages during that boot do not reopen the hotspot.
 2. The Wi-Fi window may close automatically. Return to home Wi-Fi and paste the copied link into your browser to open [Meiju setup](http://midea-aux-guard.local/setup) or use the board's IP address. The first connection with no profiles opens a ten-minute window. The account is usually the bound phone number in Meiju under **Me → Settings**. Set a login password there if you use SMS.
@@ -36,9 +36,9 @@ The board discovers ACs every 45 seconds and follows their IDs across address ch
 ## Update from [Status](http://midea-aux-guard.local/)
 
 - **Official release.** Tap **Check for updates**, review the version, tap **Install** and confirm. No BOOT press is needed. ESPHome checks only on request and downloads over HTTPS. The fixed [manifest location](https://xufan6.github.io/midea-aux-guard/firmware/manifest.json) is reserved for publication. The feed is available once a matching release has been deployed. Both requests verify the server certificate, refuse redirects and accept only the expected release path. The phone supplies time for certificate checks if the board has no clock.
-- **Local file.** Expand **Upload an OTA file** and choose a compatible ESP32-S3 `.ota.bin`, including a trusted custom build. Tap BOOT for about half a second. Check the countdown, tap **Upload and restart** and confirm. The first accepted transfer consumes the window even if it fails. A timeout, Wi-Fi disconnect or reboot closes it. No upload is allowed on the setup hotspot. Never select the factory image.
+- **Local file.** Expand **Upload an OTA file** and match the `.ota.bin` to the chip shown under **Runtime** (`aux-guard-c3-` or `aux-guard-s3-`). Trusted custom builds for the same chip are also accepted. Tap BOOT for about half a second. Check the countdown, tap **Upload and restart** and confirm. The first accepted transfer consumes the window even if it fails. A timeout, Wi-Fi disconnect or reboot closes it. No upload is allowed on the setup hotspot. Never select the factory image.
 
-Keep power connected. Compatible updates write the inactive application slot and preserve Wi-Fi and AC profiles. ESP-IDF validates the image and chip. The page checks the other slot, version or build and profile counts after reboot. Allow at least 45 seconds for boot validation. The bootloader can roll back a failed startup. A custom image may lack these features or require USB recovery.
+Keep power connected. Compatible updates write the inactive application slot and preserve Wi-Fi and AC profiles. ESP-IDF validates the image and chip. After reboot the page checks the active slot, boot confirmation, version or build, and profile counts. Allow at least 45 seconds for boot validation. The bootloader can roll back a failed startup. A custom image may lack these features or require USB recovery.
 
 **Trust the source.** There is no project signature or anti-rollback lock. HTTPS relies on the official hosting account and TLS. Checksums detect corruption. Local HTTP has no login or encryption. LAN clients can request an official update. During the BOOT window another client could upload first. Custom firmware can read or change all stored credentials.
 
@@ -59,20 +59,28 @@ python3.12 -m venv .venv-web
 .venv-web/bin/python -m pip install -r requirements.txt
 .venv-web/bin/python tools/prepare_web.py
 .venv/bin/esphome compile aux-guard.yaml
+.venv/bin/esphome compile aux-guard-c3.yaml
 .venv/bin/python tools/package_firmware.py
 ```
 
-`dist/firmware/` contains the factory image, OTA application and ESPHome manifest. Use the `.factory.bin` at offset 0 on a blank S3 only. Back up and erase the chip before changing [partition layouts](partitions.csv). To flash the compiled build over USB, select the correct port, e.g. `.venv/bin/esphome upload aux-guard.yaml --device /dev/ttyACM0`. Only the universal build is intended for distribution.
+For a single board, compile only its YAML and skip packaging. Building the shared manifest requires both targets.
+
+| 4 MB board | Build config | BOOT | Filename prefix |
+|---|---|---|---|
+| ESP32-C3 SuperMini | `aux-guard-c3.yaml` | GPIO9 | `aux-guard-c3-` |
+| ESP32-S3 SuperMini | `aux-guard.yaml` | GPIO0 | `aux-guard-s3-` |
+
+Use the matching `.factory.bin` from `dist/firmware/` at offset 0 on a blank board. Back up and erase the chip before changing [partition layouts](partitions.csv). To flash the compiled build over USB, select the matching YAML and port. For example, on S3 use `.venv/bin/esphome upload aux-guard.yaml --device /dev/ttyACM0`. Only the universal build is intended for distribution.
 
 ## Build and release
 
-[GitHub Actions](.github/workflows/firmware.yml) runs tests and builds only the universal firmware on pull requests and pushes to `main`. Only a matching `vX.Y.Z` tag triggers a Release followed by Pages deployment. The installer and the device share `firmware/manifest.json`. Each Release includes both images, the manifest and `SHA256SUMS`.
+[GitHub Actions](.github/workflows/firmware.yml) runs tests and builds the two public firmware targets on pull requests and pushes to `main`. Only a matching `vX.Y.Z` tag triggers a Release followed by Pages deployment. The installer and the device share `firmware/manifest.json`. Each Release includes a factory and OTA image per chip, the shared manifest and `SHA256SUMS`.
 
-After packaging, run `.venv/bin/python tools/build_site.py` and preview with `python3 -m http.server 8000 --bind 127.0.0.1 --directory _site`. With Playwright and Chromium installed, run `node tests/installer_browser.cjs` to test both image hashes and the installation prompt on a mock serial port.
+After packaging, run `.venv/bin/python tools/build_site.py` and preview with `python3 -m http.server 8000 --bind 127.0.0.1 --directory _site`. With Playwright and Chromium installed, run `node tests/installer_browser.cjs` to test all four image hashes and the installation prompt on a mock serial port.
 
 ## External component example
 
-[Minimal YAML](minimal.yaml) runs standalone on a blank board without the portal or preloaded profiles. Copy [the template](examples/secrets.example.yaml) to `secrets.yaml`, use 32 random bytes encoded as Base64 for the private API and OTA key, and supply Wi-Fi plus a decimal ID, 128 hex characters of Token and 64 of Key per AC. Optionally run `.venv-web/bin/python tools/meiju_secrets.py` online to obtain pairs in `ac.private.yaml`. Compile with `.venv/bin/esphome compile minimal.yaml`. These secrets are compiled into flash. Keep the files, caches and personalized binaries private.
+[Minimal YAML](minimal.yaml) defaults to S3. For C3, uncomment its `esp32` board override. The example runs standalone on a blank board without the portal or preloaded profiles. Copy [the template](examples/secrets.example.yaml) to `secrets.yaml`, use 32 random bytes encoded as Base64 for the private API and OTA key, and supply Wi-Fi plus a decimal ID, 128 hex characters of Token and 64 of Key per AC. Optionally run `.venv-web/bin/python tools/meiju_secrets.py` online to obtain pairs in `ac.private.yaml`. Compile with `.venv/bin/esphome compile minimal.yaml`. These secrets are compiled into flash. Keep the files, caches and personalized binaries private.
 
 Copy [the component directory](components/midea_aux_guard) into `components/` next to your node YAML. Keep your existing ESP32 ESP-IDF and Wi-Fi settings. This two-AC example shows an optional second credential pair for one unit. Omit `additional_credentials` if you have one pair. Each ID can have up to four pairs.
 

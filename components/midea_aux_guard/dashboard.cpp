@@ -149,7 +149,7 @@ esp_err_t local_status(httpd_req_t *request) {
     char build[17]{};
     for (size_t i = 0; i < 8; ++i) std::snprintf(build + i * 2, 3, "%02x", app->app_elf_sha256[i]);
     std::snprintf(header, sizeof(header),
-        "runtime=esphome version=%s slot=%s build=%s devices=%u pairs=%u ip=%s wifi=%u setup_step=%d "
+        "runtime=esphome chip=" ESPHOME_VARIANT " version=%s slot=%s build=%s devices=%u pairs=%u ip=%s wifi=%u setup_step=%d "
         "online=%u aux_off=%u cpu_min_mhz=%d cpu_max_mhz=%d auto_light_sleep=%d poll_s=%d",
         ESPHOME_PROJECT_VERSION, esp_ota_get_running_partition()->label, build, unsigned(appliances.size()),
         pairs, address, unsigned(wifi::global_wifi_component->has_sta()), enrollment_open() ? 2 : 0, controller_stats.online.load(), controller_stats.aux_off.load(),
@@ -441,8 +441,10 @@ void Guard::start_dashboard_() {
         .uri = "/firmware/upload",
         .method = HTTP_PUT,
         .handler = [](httpd_req_t *req) -> esp_err_t {
-            if (std::strcmp(req->uri, "/firmware/upload") != 0 || !on_station(req) || hotspot_open)
-                return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Unavailable");
+            if (std::strcmp(req->uri, "/firmware/upload") != 0 || !on_station(req) || hotspot_open) {
+                httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Unavailable");
+                return ESP_FAIL;
+            }
             return firmware::upload(req);
         },
     };

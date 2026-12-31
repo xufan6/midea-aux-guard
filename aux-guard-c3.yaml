@@ -1,0 +1,14 @@
+# C3 SuperMini, 4 MB. Keep a separate build directory for each chip.
+packages:
+  controller: !include aux-guard.yaml
+
+esphome:
+  build_path: build/midea-aux-guard-c3
+
+esp32:
+  board: esp32-c3-devkitm-1
+
+binary_sensor:
+  - id: !extend boot_key
+    pin:
+      number: GPIO9

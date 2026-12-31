@@ -8,6 +8,11 @@ import re
 import tarfile
 from urllib.request import urlopen
 
+if __package__:
+    from .package_firmware import TARGETS, image_names, release_files
+else:
+    from package_firmware import TARGETS, image_names, release_files
+
 TOOLS = "https://registry.npmjs.org/esp-web-tools/-/esp-web-tools-10.5.2.tgz"
 SHA512 = ("8b9aac1efd5b9eb6fff6098a10deea21a0d330e332e8e72dae01555d2b6b536b"
           "3bf5ead8d99ec82b276f78d9347838504daadfc32478797b29394205ea461ac2")
@@ -20,12 +25,12 @@ def build_site(archive: bytes, site: Path):
     version = json.loads((firmware / "manifest.json").read_text())["version"]
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise ValueError("Invalid firmware version")
-    base = f"aux-guard-s3-v{version}"
-    names = [f"{base}.factory.bin", f"{base}.ota.bin", "manifest.json"]
-    files = {name: (firmware / name).read_bytes() for name in names}
-    sums = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in files.items())
-    if sums != (firmware / "SHA256SUMS").read_text():
-        raise ValueError("Unexpected release files or checksums")
+    images = {name: (firmware / name).read_bytes()
+              for chip in TARGETS for name in image_names(chip, version)}
+    files = release_files(version, images)
+    for name in ("manifest.json", "SHA256SUMS"):
+        if files[name] != (firmware / name).read_bytes():
+            raise ValueError(f"Unexpected {name} for the release images")
     tools = site / "esp-web-tools"
     tools.mkdir(parents=True, exist_ok=True)
     with tarfile.open(fileobj=BytesIO(archive), mode="r:gz") as bundle:
@@ -42,7 +47,6 @@ def build_site(archive: bytes, site: Path):
     (site / "firmware").mkdir(exist_ok=True)
     for name, data in files.items():
         (site / "firmware" / name).write_bytes(data)
-    (site / "firmware/SHA256SUMS").write_text(sums)
     html = Path("web/index.html").read_text().replace("@TAG@", f"v{version}")
     (site / "index.html").write_text(html)
     print(f"Staged the v{version} installer and update feed in {site}")

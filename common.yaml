@@ -1,4 +1,4 @@
-# ESP32-S3 hardware and runtime shared by the controller and the YAML example.
+# Both SuperMini targets share the same flash layout and runtime. S3 is the default.
 esp32:
   board: esp32-s3-devkitc-1
   flash_size: 4MB

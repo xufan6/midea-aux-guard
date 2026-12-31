@@ -44,9 +44,9 @@ footer{justify-content:center;flex-wrap:wrap;gap:8px 18px;font-size:14px;margin:
     <a href="https://github.com/xufan6/midea-aux-guard">GitHub</a>
   </header>
   <article>
-    <div class="meta">ESP32-S3 SuperMini · 4 MB <a href="https://github.com/xufan6/midea-aux-guard/releases/tag/@TAG@">@TAG@</a></div>
+    <div class="meta">ESP32-C3 / S3 SuperMini · 4 MB <a href="https://github.com/xufan6/midea-aux-guard/releases/tag/@TAG@">@TAG@</a></div>
     <h1>First install via USB</h1>
-    <p>Use desktop Chrome or Edge. Connect your S3 with a USB data cable and close any serial monitor.</p>
+    <p>Use desktop Chrome or Edge. Connect your board with a USB data cable and close any serial monitor.</p>
     <aside><strong>Installation erases the board</strong>, including Wi-Fi and AC credentials. To keep your settings, open the controller’s <strong>Status</strong> page on home Wi-Fi and use <strong>Firmware updates</strong>.</aside>
     <esp-web-install-button manifest="./firmware/manifest.json">
       <button slot="activate">Install and erase settings</button>
@@ -56,7 +56,7 @@ footer{justify-content:center;flex-wrap:wrap;gap:8px 18px;font-size:14px;margin:
     <p>Loading the installer… If it does not load, use the <a href="https://github.com/xufan6/midea-aux-guard/releases/tag/@TAG@">factory image</a>.</p>
     <h2>Finish setup</h2>
     <ol>
-      <li>Select the S3 serial port and confirm installation. Keep USB connected until it finishes.</li>
+      <li>Select your board’s serial port. The installer detects C3 or S3 and selects the matching image. Confirm installation. Keep USB connected until it finishes.</li>
       <li>On your phone, join the open <code>AuxSetup</code> hotspot. Visit <code>192.168.4.1</code> and tap <strong>Copy link and connect</strong> after entering your home Wi-Fi password.</li>
       <li>If the window closes, return to home Wi-Fi and paste the link in your browser. Open <a href="http://midea-aux-guard.local/setup">Meiju setup</a> to add your ACs.</li>
     </ol>

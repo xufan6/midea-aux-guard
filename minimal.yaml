@@ -9,6 +9,10 @@ esphome:
 packages:
   hardware: !include common.yaml
 
+# For an ESP32-C3 SuperMini, uncomment this board override.
+# esp32:
+#   board: esp32-c3-devkitm-1
+
 # Optional for private ESPHome nodes. These credentials stay out of the public build.
 api:
   encryption:

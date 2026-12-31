@@ -2,17 +2,17 @@
 
 [English](README.md) · 本地 ESPHome 实验版 v0.4.0 · [外部组件](components/midea_aux_guard)
 
-**照常用遥控器或美居开制热，ESP32-S3 自动关掉电辅热。** 部分美的挂机开制热时默认启用辅热，调温后还可能再次开启。板子会持续检查，日常控制只走局域网，无需改装空调、加装红外模块或安装 Home Assistant。
+**照常用遥控器或美居开制热，ESP32 自动关掉电辅热。** 部分美的挂机开制热时默认启用辅热，调温后还可能再次开启。板子会持续检查，日常控制只走局域网，无需改装空调、加装红外模块或安装 Home Assistant。
 
 以[美的 KFR-35GW/WCBD3@](https://assets.midea.com/ImageStore/109102/instructions/4294219d6ec7a290e8b6556edf3f1ac1.pdf#page=9) 为例，电辅热额定功率为 **1,050 W**，按额定功率工作一小时就用 **1.05 度电**。辅热按需工作，实际节电量取决于加热器运行时间。低温时关闭辅热可能让房间升温变慢。
 
 ## 首次安装
 
-已刷好固件可以直接用手机初始化。空白板用电脑 Chrome 或 Edge 打开[网页刷机](https://xufan6.github.io/midea-aux-guard/)，先核对页面显示的版本，再连接 USB 数据线、选择 S3 串口并确认安装。**首次安装会擦除整块板。** 已经配网的设备请从板上 Status 页升级。实验分支的本地构建不会更新线上网页。
+已刷好固件可以直接用手机初始化。空白板用电脑 Chrome 或 Edge 打开[网页刷机](https://xufan6.github.io/midea-aux-guard/)，先核对页面显示的版本，再连接 USB 数据线、选择对应串口并确认安装。网页会识别芯片并选择镜像。**首次安装会擦除整块板。** 已经配网的设备请从板上 Status 页升级。实验分支的本地构建不会更新线上网页。
 
 ## 用手机初始化
 
-[通用固件](aux-guard.yaml)适用于 4 MB 的 ESP32-S3 SuperMini。刷好后只需手机，不用电脑、升级码或自备密钥。板子和支持美的 V3 局域网协议的空调应在同一可信局域网，2.4 GHz Wi-Fi 需允许设备互访和广播。不同机型请先实测。
+支持 4 MB 的 [ESP32-C3 SuperMini](aux-guard-c3.yaml) 和 [ESP32-S3 SuperMini](aux-guard.yaml)。两者功能相同，固件按芯片区分。刷好后只需手机，不用电脑、升级码或自备密钥。板子和支持美的 V3 局域网协议的空调应在同一可信局域网，2.4 GHz Wi-Fi 需允许设备互访和广播。不同机型请先实测。
 
 1. 连接免密热点 **AuxSetup**。没有弹窗就打开 [192.168.4.1](http://192.168.4.1/)。选择网络，输入密码，点 **Copy link and connect**。如果系统禁止自动复制，长按页面上的链接复制，再点 **Connect**。Wi-Fi 随即单独保存。连接失败时重新连热点改密码。配网窗口为 5 分钟，超时可重新上电。已存网络开机后 90 秒仍连不上时才会回退到热点。本次启动成功联网后，日常掉线只会重连。
 2. 手机配网弹窗可能自动关闭。切回家庭 Wi-Fi 后，在浏览器粘贴刚复制的链接，打开[美居录入页](http://midea-aux-guard.local/setup)，也可用路由器里显示的板子地址。空设备列表首次联网时开放录入 10 分钟。账号一般是美居 **我的 → 设置 → 绑定手机** 中的手机号，密码用同页 **设置登录密码** 设置，暂不支持短信验证码。
@@ -36,9 +36,9 @@
 ## 在 [Status](http://midea-aux-guard.local/) 升级
 
 - **官方更新**　点 **Check for updates** 查看版本，再点 **Install** 并确认，无需按键。ESPHome 只在用户请求时联网检查和下载。[清单地址](https://xufan6.github.io/midea-aux-guard/firmware/manifest.json)已固定，只有发布并部署此版本后，板子才能从对应地址拉取更新。清单和固件均通过 HTTPS 校验服务器证书，只接受预期路径，不跟随重定向。板子没有当前时间时，使用手机提供的时间校验证书。
-- **手动上传**　展开 **Upload an OTA file**，选适配 ESP32-S3 的 `.ota.bin`，也可以用自己编译的可信固件。轻按 BOOT 约半秒后松开，看到倒计时再点 **Upload and restart** 并确认。板子开始接收就消耗本次授权，传输失败也要重新按键。超时、断网或重启会关闭窗口。配网热点期间禁止上传。不要选整机镜像。
+- **手动上传**　展开 **Upload an OTA file**，按 **Runtime** 显示的芯片选择对应的 `.ota.bin`（文件名前缀为 `aux-guard-c3-` 或 `aux-guard-s3-`），也可使用同芯片的可信自编固件。轻按 BOOT 约半秒后松开，看到倒计时再点 **Upload and restart** 并确认。板子开始接收就消耗本次授权，传输失败也要重新按键。超时、断网或重启会关闭窗口。配网热点期间禁止上传。不要选整机镜像。
 
-升级期间保持通电。兼容的应用写入另一分区，保留 Wi-Fi 和空调配置。ESP-IDF 校验镜像与芯片。重启后网页会核对分区、版本或构建标识及配置数量，请至少等 45 秒完成启动验证。启动失败时引导程序可回滚。自编固件可能缺少这些功能，必要时用 USB 恢复。
+升级期间保持通电。兼容的应用写入另一分区，保留 Wi-Fi 和空调配置。ESP-IDF 校验镜像与芯片。重启后网页会核对分区、启动确认状态、版本或构建标识及配置数量，请至少等 45 秒完成启动验证。启动失败时引导程序可回滚。自编固件可能缺少这些功能，必要时用 USB 恢复。
 
 **请确认固件来源。** 项目不做固件签名或防降级锁定。官方更新依赖发布账号和 HTTPS 的安全性，校验和用于发现传输损坏。局域网 HTTP 免登录、未加密，其他设备也能请求安装官方更新。手动上传窗口内，其他设备可能抢先上传。自编固件能读取或修改 Wi-Fi 和空调凭据。
 
@@ -59,20 +59,28 @@ python3.12 -m venv .venv-web
 .venv-web/bin/python -m pip install -r requirements.txt
 .venv-web/bin/python tools/prepare_web.py
 .venv/bin/esphome compile aux-guard.yaml
+.venv/bin/esphome compile aux-guard-c3.yaml
 .venv/bin/python tools/package_firmware.py
 ```
 
-`dist/firmware/` 包含首次刷机镜像、OTA 应用和 ESPHome 清单。空白 S3 可将 `.factory.bin` 写入地址 0。更换[分区布局](partitions.csv)前先备份并擦除整片 Flash。用 ESPHome 通过 USB 刷入时，请选择正确的串口，例如 `.venv/bin/esphome upload aux-guard.yaml --device /dev/ttyACM0`。只分发通用固件。
+自用只需编译对应的 YAML，可跳过打包。生成共用清单需先编译两个目标。
+
+| 4 MB 开发板 | 编译配置 | BOOT | 文件名前缀 |
+|---|---|---|---|
+| ESP32-C3 SuperMini | `aux-guard-c3.yaml` | GPIO9 | `aux-guard-c3-` |
+| ESP32-S3 SuperMini | `aux-guard.yaml` | GPIO0 | `aux-guard-s3-` |
+
+空白板可将 `dist/firmware/` 中对应芯片的 `.factory.bin` 写入地址 0。更换[分区布局](partitions.csv)前先备份并擦除整片 Flash。用 ESPHome 通过 USB 刷入时，请选择对应的 YAML 和串口，例如 S3 使用 `.venv/bin/esphome upload aux-guard.yaml --device /dev/ttyACM0`。只分发通用固件。
 
 ## 构建与发布
 
-[GitHub Actions](.github/workflows/firmware.yml) 在拉取请求和 `main` 更新时运行测试，只构建通用固件。推送与 YAML 版本匹配的 `vX.Y.Z` 标签才会创建 Release 并部署 Pages。网页首次安装和板载 HTTPS 更新共用 `firmware/manifest.json`。Release 同时附带两份镜像、清单和 `SHA256SUMS`。
+[GitHub Actions](.github/workflows/firmware.yml) 在拉取请求和 `main` 更新时运行测试，构建两款芯片的通用固件。推送与 YAML 版本匹配的 `vX.Y.Z` 标签才会创建 Release 并部署 Pages。网页首次安装和板载 HTTPS 更新共用 `firmware/manifest.json`。Release 包含每款芯片的首次安装和 OTA 镜像，共四个文件，另附共用清单和 `SHA256SUMS`。
 
 编译打包后运行 `.venv/bin/python tools/build_site.py`，再用 `python3 -m http.server 8000 --bind 127.0.0.1 --directory _site` 预览。安装 Playwright 和 Chromium 后运行 `node tests/installer_browser.cjs`，用模拟串口验证安装确认和镜像校验。
 
 ## 在自己的 ESPHome 工程里使用
 
-[精简 YAML](minimal.yaml) 是可独立运行的组件示例，空白板无需预写配置或先运行配网页。将[模板](examples/secrets.example.yaml)复制为 `secrets.yaml`，填入 32 字节随机数的 Base64 编码作为私有 API 和 OTA 密钥，另填 Wi-Fi 及每台空调的十进制 ID、由 128 个十六进制字符组成的 Token 和 64 个十六进制字符组成的 Key。需要时可联网运行 `.venv-web/bin/python tools/meiju_secrets.py`，将凭据保存到 `ac.private.yaml`。用 `.venv/bin/esphome compile minimal.yaml` 编译。凭据会编入固件，请妥善保管配置、缓存和个性化镜像。
+[精简 YAML](minimal.yaml) 是可独立运行的组件示例。默认使用 S3，C3 请取消示例中 `esp32` 配置的注释。空白板无需预写配置或先运行配网页。将[模板](examples/secrets.example.yaml)复制为 `secrets.yaml`，填入 32 字节随机数的 Base64 编码作为私有 API 和 OTA 密钥，另填 Wi-Fi 及每台空调的十进制 ID、由 128 个十六进制字符组成的 Token 和 64 个十六进制字符组成的 Key。需要时可联网运行 `.venv-web/bin/python tools/meiju_secrets.py`，将凭据保存到 `ac.private.yaml`。用 `.venv/bin/esphome compile minimal.yaml` 编译。凭据会编入固件，请妥善保管配置、缓存和个性化镜像。
 
 把[组件目录](components/midea_aux_guard)复制到节点 YAML 旁的 `components/` 下。沿用工程里的 ESP32 ESP-IDF 和 Wi-Fi 配置。下面的两台空调示例给第二台加了一组备用凭据。只有一组时删去 `additional_credentials`，每台最多支持 4 组。
 

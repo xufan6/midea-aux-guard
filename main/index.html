@@ -74,7 +74,7 @@ footer{margin-top:24px;text-align:center;font-size:13px;color:var(--dim)}
         <summary>Upload an OTA file</summary>
         <small id="window"></small>
         <small>Any device on this LAN could upload while open. Custom firmware can read your Wi-Fi and AC credentials.</small>
-        <input aria-label="ESP32-S3 OTA application" type="file" id="image" accept=".bin">
+        <input aria-label="ESP32 OTA application" type="file" id="image" accept=".bin">
         <button id="send" disabled>Upload and restart</button>
       </details>
       <p role="status" id="updateResult"></p>
@@ -82,7 +82,7 @@ footer{margin-top:24px;text-align:center;font-size:13px;color:var(--dim)}
     <details id="help">
       <summary>Wi-Fi, updates and reset</summary>
       <p>To add or refresh ACs, hold BOOT for 3–5 seconds, release, then open <a href="/setup">Meiju setup</a> within 10 minutes.</p>
-      <p>Official updates use HTTPS. For manual updates, choose a trusted S3 OTA application and tap BOOT once.</p>
+      <p>Official updates use HTTPS. For manual updates, choose a trusted OTA application for the same chip and tap BOOT once.</p>
       <p>Hold BOOT for 10–60 seconds and release to erase saved Wi-Fi and AC profiles.</p>
     </details>
     <footer id="version"></footer>
@@ -236,9 +236,9 @@ async function refresh() {
     el('notes').hidden=!notes.length;
     el('board').replaceChildren();
     row('board','Firmware','v'+state.version+' · '+state.slot);
-    row('board','Runtime','ESPHome');
+    row('board','Runtime','ESPHome · '+state.chip);
     renderUpdate(state);
-    if(el('manual').open||['checking','installing','uploading'].includes(state.updates))delay=2000;
+    if(state.boot_ready==='0'||el('manual').open||['checking','installing','uploading'].includes(state.updates))delay=2000;
     row('board','Credential storage','Plaintext in flash');
     const mins = Math.floor(Number(state.uptime_s)/60);
     row('board','Uptime', mins < 1 ? state.uptime_s+' s' : (mins>=60?Math.floor(mins/60)+' h ':'')+mins%60+' min');

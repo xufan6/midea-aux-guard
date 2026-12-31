@@ -54,7 +54,14 @@ inline Offer validate_offer(const std::string &source, const std::string &title,
         title != "Midea Aux Guard" || !parse_version(current, from) || !parse_version(next, to) ||
         md5.size() != 32 || md5.find_first_not_of("0123456789abcdef") != std::string::npos)
         return Offer::invalid;
-    const auto expected = source.substr(0, source.size() - manifest.size()) + "aux-guard-s3-v" + next + ".ota.bin";
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+    constexpr auto prefix = "aux-guard-c3-v";
+#elif defined(CONFIG_IDF_TARGET_ESP32S3)
+    constexpr auto prefix = "aux-guard-s3-v";
+#else
+#error "The firmware feed supports only ESP32-C3 and ESP32-S3."
+#endif
+    const auto expected = source.substr(0, source.size() - manifest.size()) + prefix + next + ".ota.bin";
     if (url != expected) return Offer::invalid;
     return to > from ? Offer::newer : Offer::current;
 }
