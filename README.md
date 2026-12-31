@@ -1,6 +1,6 @@
 # Midea Aux Guard
 
-[简体中文](README.zh-CN.md) · Local ESPHome experiment v0.4.0 · [External component](components/midea_aux_guard)
+[简体中文](README.zh-CN.md) · [v0.4.0](https://github.com/xufan6/midea-aux-guard/releases/tag/v0.4.0) · ESPHome · [External component](components/midea_aux_guard)
 
 **Midea Aux Guard turns off auxiliary electric heat when you start heating with the remote or Meiju app.** Some Midea units enable it again after a temperature change. The controller checks for that too. Daily control runs on your LAN without AC modifications, an IR transmitter or Home Assistant.
 
@@ -8,7 +8,9 @@ The electric heater in the [Midea KFR-35GW/WCBD3@](https://assets.midea.com/Imag
 
 ## First installation
 
-Already flashed? Go straight to phone setup. For a blank board, open the [USB installer](https://xufan6.github.io/midea-aux-guard/) in desktop Chrome or Edge. Check the version shown, connect a USB data cable, select the right serial port and confirm. The installer detects the chip and chooses the image. **Installation erases the board.** Use the controller’s Status page to keep settings. Local experiment builds do not update the hosted page.
+Already flashed? Go straight to phone setup. For a blank board, open the [USB installer](https://xufan6.github.io/midea-aux-guard/) in desktop Chrome or Edge. Check the version shown, connect a USB data cable, select the right serial port and confirm. The installer detects the chip and chooses the image. **Installation erases the board.**
+
+**Upgrading from v0.3.x?** v0.4.0 moves to ESPHome. Install over USB and set up Wi-Fi and Meiju again. To keep settings on a controller already running v0.4.0, use [Status](http://midea-aux-guard.local/) for future compatible updates.
 
 ## Set up with a phone
 

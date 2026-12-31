@@ -76,6 +76,8 @@ jobs:
             --title "Midea Aux Guard $GITHUB_REF_NAME" \
             --notes 'ESP32-C3 and ESP32-S3 SuperMini · 4 MB flash
 
+          - **ESPHome** — Both boards support phone setup, Meiju enrollment, LAN monitoring, and updates from Status.
+          - **From v0.3.x** — Reinstall over USB and set up Wi-Fi and Meiju again. Older settings and OTA are incompatible.
           - **First install** — Use the [USB installer](https://xufan6.github.io/midea-aux-guard/) or write the factory binary for your chip at address 0. This erases the board.
           - **Keep settings** — On a compatible controller, use Status to check for updates. For local upload select the OTA binary for your chip and tap BOOT once.
           - **Verification** — Check downloads against SHA256SUMS.' \

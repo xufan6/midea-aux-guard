@@ -1,6 +1,6 @@
 # Midea Aux Guard · 空调辅热管家
 
-[English](README.md) · 本地 ESPHome 实验版 v0.4.0 · [外部组件](components/midea_aux_guard)
+[English](README.md) · [v0.4.0](https://github.com/xufan6/midea-aux-guard/releases/tag/v0.4.0) · ESPHome · [外部组件](components/midea_aux_guard)
 
 **照常用遥控器或美居开制热，ESP32 自动关掉电辅热。** 部分美的挂机开制热时默认启用辅热，调温后还可能再次开启。板子会持续检查，日常控制只走局域网，无需改装空调、加装红外模块或安装 Home Assistant。
 
@@ -8,7 +8,9 @@
 
 ## 首次安装
 
-已刷好固件可以直接用手机初始化。空白板用电脑 Chrome 或 Edge 打开[网页刷机](https://xufan6.github.io/midea-aux-guard/)，先核对页面显示的版本，再连接 USB 数据线、选择对应串口并确认安装。网页会识别芯片并选择镜像。**首次安装会擦除整块板。** 已经配网的设备请从板上 Status 页升级。实验分支的本地构建不会更新线上网页。
+已刷好固件可以直接用手机初始化。空白板用电脑 Chrome 或 Edge 打开[网页刷机](https://xufan6.github.io/midea-aux-guard/)，先核对页面显示的版本，再连接 USB 数据线、选择对应串口并确认安装。网页会识别芯片并选择镜像。**首次安装会擦除整块板。**
+
+**从 v0.3.x 升级**　v0.4.0 已迁移到 ESPHome，需通过 USB 重新安装，再配网并登录美居。已运行 v0.4.0 的设备，后续可在 [Status](http://midea-aux-guard.local/) 页面保留配置升级到兼容版本。
 
 ## 用手机初始化
 
