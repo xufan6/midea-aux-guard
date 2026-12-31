@@ -2,6 +2,7 @@
 const el=id=>document.getElementById(id);
 function message(text,progress=false,field=null){
   const action=!el('auth').hidden?'login':!el('choose').hidden?'test':!el('review').hidden?'save':null;
+  if(!action)el('auth').before(el('message'));
   feedback(el('message'),action&&el(action),text,progress,field);
 }
 const reopen='Hold BOOT for 3–5 seconds, release and reload this page.';
@@ -166,7 +167,30 @@ async function signIn(){
     proof=null;
     if(!session)fail('Meiju did not return a session.');
     el('account').value='';account='';
-    message('Reading ACs from your Meiju account…',true);
+    el('auth').hidden=true;
+    el('title').textContent='Loading air conditioners';
+    resetScroll();
+    await loadACs(base());
+  }catch(error){message(error.message);}
+  finally{account='';password='';proof=null;el('cancel').disabled=el('fields').disabled=false;}
+}
+let retryTimeout;
+function signInAgain(){
+  clearTimeout(retryTimeout);
+  session='';
+  el('retryList').onclick=null;
+  el('listError').hidden=true;
+  el('auth').hidden=false;
+  el('title').textContent='Sign in to Meiju';
+  message('');resetScroll();
+}
+el('again').onclick=signInAgain;
+async function loadACs(base){
+  clearTimeout(retryTimeout);
+  el('retryList').onclick=null;
+  el('listError').hidden=el('cancel').disabled=true;
+  message('Signed in. Reading your ACs…',true);
+  try{
     const homes=(await api('appliances',{homegroupId:null})).homeList||[];
     const ids=new Set(),rows=new Map();
     for(const h of homes) {
@@ -188,7 +212,7 @@ async function signIn(){
         for(const method of [1,2]){
           const udpid=udpId(id,method===2);
           try{
-            const data=await api('pairs',{...base(),udpid,homegroupId,applianceCodes:[id]});
+            const data=await api('pairs',{...base,udpid,homegroupId,applianceCodes:[id]});
             const found=data.tokenlist?.find(v=>v.udpId===udpid);
             if(found&&hex(found.token,64)&&hex(found.key,32))row.token_candidates[method]={token:found.token,key:found.key};
           }catch{/* Keep every AC, including ones without credentials. */}
@@ -197,29 +221,52 @@ async function signIn(){
       }
     }
     list([...rows.values()]);
-  }catch(error){message(error.message);}
-  finally{session='';account='';password='';proof=null;el('cancel').disabled=el('fields').disabled=false;}
+    session='';
+  }catch(error){
+    message(error.message);
+    el('listError').hidden=false;
+    el('retryList').onclick=()=>loadACs(base);
+    retryTimeout=setTimeout(()=>{
+      signInAgain();
+      message('Sign in again to reload your ACs.');
+    },60000);
+  }finally{el('cancel').disabled=false;}
 }
 el('login').onclick=signIn;
 el('pw').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&!el('fields').disabled)signIn();};
 for(const id of ['account','pw'])el(id).oninput=()=>message('');
-let reviewTimer;
-function expireReview(){
+let reviewTimer,autoSaveAt=0,reviewEnds=0;
+function stopReview(){
   clearInterval(reviewTimer);
+  autoSaveAt=0;
+  el('clock').textContent='';
+}
+function expireReview(){
+  stopReview();
   ticket='';
   el('clock').textContent='Confirmation expired. Read AC status again to renew it.';
   el('clock').classList.add('expired');
   el('save').textContent='Read AC status again';
 }
+function resetCountdown(){
+  if(!autoSaveAt)return;
+  const next=Date.now()+30000;
+  autoSaveAt=next<reviewEnds?next:0;
+}
+for(const event of ['pointerdown','keydown','wheel','touchmove'])
+  document.addEventListener(event,resetCountdown,{passive:true});
 function startReview(ttl){
-  clearInterval(reviewTimer);
-  const end=Date.now()+ttl*1000;
+  stopReview();
+  reviewEnds=Date.now()+ttl*1000;
+  autoSaveAt=ttl>30?Date.now()+30000:0;
   el('clock').classList.remove('expired');
   el('save').textContent='Save and restart';
   function tick(){
-    const seconds=Math.ceil((end-Date.now())/1000);
-    if(seconds<=0)return expireReview();
-    el('clock').textContent='Confirm within '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+    const now=Date.now();
+    if(now>=reviewEnds)return expireReview();
+    if(autoSaveAt&&now>=autoSaveAt)return finish(true);
+    const seconds=Math.ceil(((autoSaveAt||reviewEnds)-now)/1000);
+    el('clock').textContent=autoSaveAt?'Saving and restarting in '+seconds+' s':'Save now. Review expires in '+seconds+' s';
   }
   tick();
   reviewTimer=setInterval(tick,1000);
@@ -257,7 +304,7 @@ async function readStatus(){
 }
 el('test').onclick=readStatus;
 el('back').onclick=()=>{
-  clearInterval(reviewTimer);ticket='';
+  stopReview();ticket='';
   el('review').hidden=true;el('choose').hidden=false;el('title').textContent='Choose air conditioners';message('');resetScroll();
 };
 async function checkRestart(expected){
@@ -288,7 +335,10 @@ async function checkRestart(expected){
   el('dashboard').hidden=false;
 }
 async function finish(save){
+  if(el('cancel').disabled)return;
+  stopReview();
   if(save&&!ticket)return readStatus();
+  el('retryList').disabled=el('again').disabled=true;
   const expected=chosen.map(unit=>String(unit.id).slice(-4).padStart(4,'0'));
   busy(true);
   el('fields').disabled=true;
@@ -298,8 +348,9 @@ async function finish(save){
     if(result==='EXPIRED'&&save){expireReview();message('');return;}
     if(result==='STORAGE')fail('Could not verify the settings in flash. Check controller status before retrying.');
     if(result!=='OK')fail('The controller did not confirm the request. Check its status and try again.');
-    clearInterval(reviewTimer);
-    el('review').hidden=el('choose').hidden=el('auth').hidden=el('cancel').hidden=true;
+    clearTimeout(retryTimeout);
+    el('retryList').onclick=null;
+    el('listError').hidden=el('review').hidden=el('choose').hidden=el('auth').hidden=el('cancel').hidden=true;
     el('title').textContent=save?'Settings saved':'Setup cancelled';
     el('step').textContent='MIDEA AUX GUARD';
     message('');el('done').hidden=false;resetScroll();
@@ -310,11 +361,11 @@ async function finish(save){
     ticket='';session='';choices=[];chosen=[];
     if(save)checkRestart(expected);else el('dashboard').hidden=false;
   }catch(e){message(e.message);}
-  finally{busy(false);el('fields').disabled=false;}
+  finally{busy(false);el('fields').disabled=el('retryList').disabled=el('again').disabled=false;}
 }
 el('save').onclick=()=>finish(true);
 el('cancel').onclick=()=>finish(false);
-addEventListener('pagehide',()=>{clearInterval(reviewTimer);el('pw').value='';el('account').value='';ticket='';session='';choices=[];chosen=[];});
+addEventListener('pagehide',()=>{stopReview();clearTimeout(retryTimeout);el('pw').value='';el('account').value='';ticket='';session='';choices=[];chosen=[];});
 (async()=>{
   try{
     if(await post('/session','start')!=='OK')fail('Setup unavailable. '+reopen);

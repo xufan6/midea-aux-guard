@@ -19,12 +19,16 @@
   <details><summary>How sign-in works</summary><p>Your browser processes the password. Account details, sign-in data and AC credentials travel over local HTTP. The controller contacts Meiju over HTTPS during setup.</p></details>
 </fieldset>
 </div>
+<div id="listError" hidden>
+  <button id="retryList">Retry loading ACs</button>
+  <button id="again" class="secondary">Sign in again</button>
+</div>
 <div id="choose" hidden><fieldset id="pick">
   <p>Select ACs by room and device name.</p>
   <div id="choices"></div>
   <output id="chosen-count"></output>
   <button id="test">Read AC status</button>
-  <small>The check is read-only. Unchecked ACs already on the board are kept.</small>
+  <small>The check is read-only. On the next screen, your selection saves after 30 seconds of inactivity. Existing ACs are kept.</small>
 </fieldset></div>
 <div id="review" hidden>
   <section id="readings"></section>

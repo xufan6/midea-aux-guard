@@ -14,6 +14,14 @@ async function join(browser) {
     const page = await browser.newPage({viewport:{width:320,height:760}});
     page.setDefaultTimeout(8000);
     let rescanned=false, attempts=0;
+    await page.addInitScript(()=>{
+        Object.defineProperty(navigator,'clipboard',{value:undefined});
+        document.execCommand=cmd=>{
+            if(cmd!=='copy')throw Error('Unexpected clipboard command');
+            window.copied=String(getSelection());
+            return !window.blockCopy;
+        };
+    });
     await page.route('**/*', async route=>{
         const req=route.request(), url=req.url();
         if (url===ap+'/') return route.fulfill({body:source('join.html'),contentType:'text/html',
@@ -34,6 +42,9 @@ async function join(browser) {
     const selected=()=>page.locator('#networks option:checked').getAttribute('data-ssid');
     await page.getByText('Strongest selected.',{exact:false}).waitFor();
     assert.equal(await selected(),'A');
+    const setupLink='http://midea-aux-guard.local/setup';
+    assert.equal(await page.locator('#setupLink').innerText(), setupLink);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.click('#scan');
     await page.locator('#scan:enabled').waitFor();
     assert.equal(await selected(),'B');
@@ -41,13 +52,27 @@ async function join(browser) {
     await page.click('#join');
     await page.getByText('Check your Wi-Fi password.').waitFor();
     assert.equal(attempts,0);
+    assert.equal(await page.evaluate(()=>window.copied),undefined);
     await page.fill('#pass','testonly');
     await page.click('#join');
+    assert.equal(await page.evaluate(()=>window.copied),setupLink);
     await page.getByText('Could not save.',{exact:false}).waitFor();
     await page.click('#join');
     await page.locator('#next').waitFor();
     assert.equal(await page.inputValue('#pass'),'');
     assert.equal(await page.locator('#go').getAttribute('href'),'http://midea-aux-guard.local/setup');
+    await page.reload();
+    await page.getByText('Strongest selected.',{exact:false}).waitFor();
+    await page.evaluate(()=>window.blockCopy=true);
+    await page.fill('#pass','testonly');
+    await page.click('#join');
+    await page.getByText('Copying was blocked.',{exact:false}).waitFor();
+    assert.equal(attempts,2);
+    assert.equal(await page.locator('#join').innerText(),'Connect');
+    assert.equal(await page.inputValue('#pass'),'testonly');
+    await page.click('#join');
+    await page.locator('#next').waitFor();
+    assert.equal(attempts,3);
     await page.close();
     console.log('PASS Wi-Fi selection, rescan, errors and handoff');
 }
@@ -56,6 +81,12 @@ async function enrollment(browser, scenario, width) {
     const page = await browser.newPage({ viewport: { width, height: 820 }, serviceWorkers: 'block' });
     page.setDefaultTimeout(7500);
     const errors = [];
+    let loads=0,logins=0;
+    const timed=['auto','interaction','back','short-window','storage'].includes(scenario);
+    if(timed){
+        await page.clock.install({time:new Date('2026-01-01T12:00:00Z')});
+        await page.clock.pauseAt(new Date('2026-01-01T12:01:00Z'));
+    }
     page.on('pageerror', err => errors.push(err.name));
     const code = 'cd'.repeat(16);
     let checks = 0, commits = 0, reads = 0;
@@ -95,10 +126,18 @@ async function enrollment(browser, scenario, width) {
                 if (scenario === 'login') return text('{"code":1234}');
                 return text('{"code":0,"data":{"loginId":"test"}}');
             }
-            if (url === lan + '/cloud/login')
+            if (url === lan + '/cloud/login') {
+                logins++;
                 return text('{"code":0,"data":{"mdata":{"accessToken":"example"}}}');
-            if (url === lan + '/cloud/appliances')
+            }
+            if (url === lan + '/cloud/appliances') {
+                loads++;
+                if(!await page.locator('#auth').isHidden() || await page.inputValue('#pw') ||
+                   await page.inputValue('#account') || !await page.locator('#message').isVisible())
+                    errors.push('Login form not cleared and hidden before listing');
+                if(scenario==='retry-list'&&loads===1)return text('Retry',500);
                 return text(JSON.stringify({code: 0, data: {homeList: [{homegroupId: 1, roomList: rooms}]}}));
+            }
             if (url === lan + '/cloud/homes') return text('{"code":0,"data":{"homeList":[]}}');
             if (url === lan + '/cloud/pairs') {
                 const body = req.postDataJSON();
@@ -113,7 +152,7 @@ async function enrollment(browser, scenario, width) {
                     !data.includes(Buffer.from('Study'))) errors.push('Missing AC labels');
                 if (scenario === 'full') return text('FULL');
                 if (scenario === 'late-review') return text('EXPIRED');
-                return text('OK ' + (scenario === 'offline' ? 0 : 1) + ' ' + code + ' 53');
+                return text('OK ' + (scenario === 'offline' ? 0 : 1) + ' ' + code + (scenario==='short-window'?' 15':' 120'));
             }
             if (url === lan + '/commit' && req.postData() === code) {
                 commits++;
@@ -145,7 +184,14 @@ async function enrollment(browser, scenario, width) {
         await page.fill('#account','example');
         await page.fill('#pw','test-only');
         await page.click('#login');
+        if(scenario==='retry-list'){
+            await page.locator('#retryList').waitFor();
+            assert(await page.locator('#auth').isHidden());
+            await page.click('#retryList');
+        }
         await page.locator('#test').waitFor();
+        assert.equal(logins,1);
+        assert.equal(loads,scenario==='retry-list'?2:1);
         assert.equal(await page.locator('.identity').first().innerText(), 'Bedroom\n110000000000011');
         assert((await page.locator('.identity').nth(1).innerText()).includes('Study · Desk AC'));
         await fits();
@@ -155,13 +201,39 @@ async function enrollment(browser, scenario, width) {
             assert.equal(commits, 0);
         } else {
             await page.locator('#review').waitFor();
-            assert.match(await page.locator('#clock').innerText(), /^Confirm within 0:5[0-3]$/);
+            if(scenario==='short-window'){
+                assert.match(await page.locator('#clock').innerText(),/^Save now/);
+                await page.clock.runFor(31000);
+                await page.getByText('Read AC status again',{exact:true}).waitFor();
+                assert.equal(commits,0);
+            }else{
+                assert.match(await page.locator('#clock').innerText(),/^Saving and restarting in (30|29) s$/);
+            }
             assert.equal(await page.locator('#review-summary').innerText(),'Ready to save 3 ACs.');
             await fits();
             assert.equal(await page.locator('#readings .row').count(), 3);
             assert(await page.locator('#offline-note').isVisible());
             assert(await page.locator('#missing-note').isVisible());
-            await page.click('#save');
+            if(scenario==='back'||scenario==='short-window'){
+                await page.click('#back');
+                await page.clock.runFor(32000);
+                assert.equal(commits,0);
+                assert.deepEqual(errors,[]);
+                await page.close();
+                console.log('PASS',scenario,width);
+                return;
+            }
+            if(timed){
+                await page.clock.runFor(20000);
+                if(scenario==='interaction'){
+                    await page.dispatchEvent('#readings','pointerdown');
+                    await page.clock.runFor(20000);
+                }
+                await page.clock.runFor(9999);
+                assert.equal(commits,0);
+                await page.clock.runFor(1);
+                await page.clock.resume();
+            }else await page.click('#save');
             if (scenario === 'expired') {
                 await page.getByText('Read AC status again', { exact: true }).click();
                 await page.getByText('Save and restart', { exact: true }).click();
@@ -171,10 +243,13 @@ async function enrollment(browser, scenario, width) {
                 await page.getByText('verify the settings in flash', { exact: false }).waitFor();
                 assert(await page.locator('#done').isHidden());
                 assert.equal(reads, 0);
+                await page.clock.fastForward(35000);
+                assert.equal(commits,1);
             } else {
                 await page.getByText('Settings saved').waitFor();
                 await page.locator('#live').waitFor();
                 assert(reads >= 2);
+                assert.equal(commits,scenario==='expired'?2:1);
                 assert.equal(page.url(), lan + '/');
                 assert.equal(await page.locator('#units .row').first().locator('span').first().textContent(),'Bedroom');
                 assert((await page.textContent('#units')).includes('Study · Desk AC'));
@@ -300,7 +375,7 @@ async function updates(browser) {
     const browser=await chromium.launch(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{});
     try {
         await Promise.all([join(browser),activityPage(browser),updates(browser)]);
-        for(const group of [['login','expired-session','limit','cancel'],['full','storage','late-review'],['offline','expired','same-suffix']])
+        for(const group of [['login','expired-session','limit','cancel'],['full','storage','late-review'],['offline','expired','same-suffix'],['auto','interaction','retry-list','short-window','back']])
             await Promise.all(group.map(s=>enrollment(browser,s,s==='offline'?1024:360)));
     } finally { await browser.close(); }
 })();
