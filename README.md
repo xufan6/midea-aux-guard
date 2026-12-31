@@ -8,9 +8,7 @@ The electric heater in the [Midea KFR-35GW/WCBD3@](https://assets.midea.com/Imag
 
 ## First installation
 
-Already flashed? Go straight to phone setup. For a blank board, open the [USB installer](https://xufan6.github.io/midea-aux-guard/) in desktop Chrome or Edge. Check the version shown, connect a USB data cable, select the right serial port and confirm. The installer detects the chip and chooses the image. **Installation erases the board.**
-
-**Upgrading from v0.3.x?** v0.4.0 moves to ESPHome. Install over USB and set up Wi-Fi and Meiju again. To keep settings on a controller already running v0.4.0, use [Status](http://midea-aux-guard.local/) for future compatible updates.
+Already flashed? Go straight to phone setup. For a blank board, open the [USB installer](https://xufan6.github.io/midea-aux-guard/) in desktop Chrome or Edge. Check the version shown, connect a USB data cable, select the right serial port and confirm. The installer detects the chip and chooses the image. **Installation erases the board.** To keep settings during a compatible update, use [Status](http://midea-aux-guard.local/) on the controller.
 
 ## Set up with a phone
 

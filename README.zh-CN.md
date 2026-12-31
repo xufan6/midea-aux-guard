@@ -8,9 +8,7 @@
 
 ## 首次安装
 
-已刷好固件可以直接用手机初始化。空白板用电脑 Chrome 或 Edge 打开[网页刷机](https://xufan6.github.io/midea-aux-guard/)，先核对页面显示的版本，再连接 USB 数据线、选择对应串口并确认安装。网页会识别芯片并选择镜像。**首次安装会擦除整块板。**
-
-**从 v0.3.x 升级**　v0.4.0 已迁移到 ESPHome，需通过 USB 重新安装，再配网并登录美居。已运行 v0.4.0 的设备，后续可在 [Status](http://midea-aux-guard.local/) 页面保留配置升级到兼容版本。
+已刷好固件可以直接用手机初始化。空白板用电脑 Chrome 或 Edge 打开[网页刷机](https://xufan6.github.io/midea-aux-guard/)，先核对页面显示的版本，再连接 USB 数据线、选择对应串口并确认安装。网页会识别芯片并选择镜像。**首次安装会擦除整块板。**已配网的设备请从板上 [Status](http://midea-aux-guard.local/) 页面保留配置升级。
 
 ## 用手机初始化
 
