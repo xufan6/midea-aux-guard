@@ -42,6 +42,7 @@ __pycache__/
 /main/enroll.html
 /main/status.html
 /main/join.html
+/main/*.html.gz
 
 # Release packaging and browser tests
 /dist/

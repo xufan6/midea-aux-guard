@@ -80,6 +80,7 @@ jobs:
             --title "Midea Aux Guard $GITHUB_REF_NAME" \
             --notes 'ESP32-C3 and ESP32-S3 SuperMini · 4 MB flash
 
+          - **Language** — Setup, Status and the USB installer follow your browser language. Use 中文 or EN to switch between Simplified Chinese and English. Compressed pages reduce firmware size.
           - **Phone setup** — Connect to Wi-Fi, copy the local setup link, then sign in to Meiju. Review read-only status checks and save your selected ACs in one list.
           - **Optional credential encryption** — First-time activation requires a BOOT tap and permanently consumes one eFuse key slot. After a full erase, confirm a recognized key to reuse it without rebooting or programming another slot.
           - **Upgrading from v0.4.0** — The partition layout changed. Use a clean installation and repeat setup. Do not use OTA from v0.4.0.

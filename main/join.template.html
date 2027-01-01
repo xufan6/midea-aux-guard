@@ -2,67 +2,207 @@
 <html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>Wi-Fi setup · Midea Aux Guard</title>
+<title data-zh="Wi-Fi 配置 · Midea Aux Guard">Wi-Fi setup · Midea Aux Guard</title>
 <style>/* setup styles */
 #storage{margin-top:16px}#storage label{display:flex;align-items:center;gap:9px}
 #encrypt{width:20px;height:20px;flex:none;accent-color:var(--accent);margin:0}
 #setupLink{display:block;margin-top:12px;padding:12px;background:#eaf5f1;border-radius:10px;font-weight:600;color:var(--accent);overflow-wrap:anywhere;-webkit-user-select:all;user-select:all}
 </style>
-<header>MIDEA AUX GUARD · 1 / 3</header>
+<header><span>MIDEA AUX GUARD · 1 / 3</span><button id="langSwitch" type="button" class="lang"></button></header>
 <h1 id="title">Connect to home Wi-Fi</h1>
-<main id="blocked" hidden role="alert">Could not verify encrypted storage. Setup stopped. Keep the flash intact and check the board before retrying.</main>
+<main id="blocked" hidden role="alert" data-zh="无法验证加密存储，配置已停止。请勿擦除闪存，检查开发板后再重试。">Could not verify encrypted storage. Setup stopped. Keep the flash intact and check the board before retrying.</main>
 <p id="startup" class="feedback progress" role="status"></p>
 <main id="recover" hidden>
   <p id="found"></p>
-  <p class="hint">Only reuse a key you recognize from this board. It may belong to another project. Aux Guard cannot verify its origin.</p>
-  <label id="chooseSlot" class="field" hidden>Hardware key slot
+  <p class="hint" data-zh="只复用曾用于这块板上 Aux Guard 的密钥。控制器无法判断它是否属于其他项目。">Only reuse a key you recognize from this board. It may belong to another project. Aux Guard cannot verify its origin.</p>
+  <label id="chooseSlot" class="field" hidden><span data-zh="硬件密钥槽位">Hardware key slot</span>
     <select id="slot" autocomplete="off"></select>
   </label>
-  <p class="hint">No eFuse will be written. Stay on AuxSetup. After verification, set up Wi-Fi and your ACs again.</p>
+  <p class="hint" data-zh="此操作不会写入 eFuse。请保持连接 AuxSetup，验证完成后再重新配置 Wi-Fi 和空调。">No eFuse will be written. Stay on AuxSetup. After verification, set up Wi-Fi and your ACs again.</p>
   <p id="reuseInfo" class="feedback" role="status"></p>
-  <button id="reuse" disabled>Reuse key</button>
+  <button id="reuse" type="button" disabled>Reuse key</button>
 </main>
 <main id="connect">
   <fieldset id="new" style="border:0;padding:0">
     <div class="head">
       <label for="networks">2.4 GHz Wi-Fi</label>
-      <button id="scan" class="inline">Rescan</button>
+      <button id="scan" type="button" class="inline" data-zh="重新扫描">Rescan</button>
     </div>
     <select id="networks" aria-describedby="scanState"><option value="">Searching…</option><option value="manual">Other network…</option></select>
     <small id="scanState" role="status"></small>
-    <label hidden class="field" id="manual">Wi-Fi name<input id="ssid" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+    <label hidden class="field" id="manual"><span data-zh="Wi-Fi 名称">Wi-Fi name</span><input id="ssid" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
     <div id="storage" hidden>
-      <label id="choice"><input type="checkbox" id="encrypt" autocomplete="off">Encrypt saved credentials</label>
-      <small id="explain" hidden>A short press of BOOT after this request permanently uses one eFuse key slot. This cannot be undone. Replacement firmware can still read the credentials.</small>
-      <button id="arm" class="secondary" hidden disabled>Request encryption</button>
+      <label id="choice"><input type="checkbox" id="encrypt" autocomplete="off"><span data-zh="加密存储凭据">Encrypt saved credentials</span></label>
+      <small id="explain" hidden data-zh="申请后短按 BOOT 确认，将永久占用一个 eFuse 密钥槽，无法撤销。刷入其他固件仍能读取凭据。">A short press of BOOT after this request permanently uses one eFuse key slot. This cannot be undone. Replacement firmware can still read the credentials.</small>
+      <button id="arm" type="button" class="secondary" hidden disabled data-zh="申请开启加密">Request encryption</button>
       <p class="feedback progress" id="storageMsg" role="status"></p>
     </div>
-    <label class="field" id="key">Wi-Fi password<input id="pass" type="password" autocomplete="off" disabled aria-describedby="msg"></label>
-    <button id="join" disabled aria-describedby="msg">Connect</button>
+    <label class="field" id="key"><span data-zh="Wi-Fi 密码">Wi-Fi password</span><input id="pass" type="password" autocomplete="off" disabled aria-describedby="msg"></label>
+    <button id="join" type="button" disabled aria-describedby="msg" data-zh="连接">Connect</button>
   </fieldset>
   <p id="msg" class="feedback" role="status">Checking controller…</p>
-  <small>This hotspot is open. Nearby people could see your Wi-Fi password. Set up only in a trusted place.</small>
+  <small data-zh="此热点未加密，附近人员可能看到您的 Wi-Fi 密码。请仅在可信环境中进行配置。">This hotspot is open. Nearby people could see your Wi-Fi password. Set up only in a trusted place.</small>
 </main>
 <main id="next" hidden>
   <div id="handoff">
-    <p>The button copies your setup link and closes AuxSetup. If this window closes, paste the link in your browser on home Wi-Fi.</p>
+    <p data-zh="点击下方按钮会复制配置链接并关闭 AuxSetup 热点。如当前窗口自动关闭，请切回家庭 Wi-Fi 后在浏览器中粘贴该链接。">The button copies your setup link and closes AuxSetup. If this window closes, paste the link in your browser on home Wi-Fi.</p>
     <span id="setupLink" dir="ltr"></span>
-    <button id="copy">Copy link and continue</button>
+    <button id="copy" type="button" data-zh="复制链接并继续">Copy link and continue</button>
     <p id="copyMsg" class="feedback" role="status"></p>
-    <button id="finish" hidden>I copied the link · Close hotspot</button>
+    <button id="finish" type="button" hidden data-zh="我已复制链接 · 关闭热点">I copied the link · Close hotspot</button>
     <small id="remaining"></small>
   </div>
   <div id="continue" hidden>
-    <p>Return to home Wi-Fi. If this window closes, paste the link in your browser.</p>
-    <a id="go">Continue to Meiju sign-in</a>
+    <p data-zh="请切回家庭 Wi-Fi。如当前窗口关闭，请在浏览器中粘贴链接。">Return to home Wi-Fi. If this window closes, paste the link in your browser.</p>
+    <a id="go" data-zh="继续登录美的美居">Continue to Meiju sign-in</a>
   </div>
-  <p class="hint">If the IP changes, open http://midea-aux-guard.local/setup on home Wi-Fi.</p>
+  <p class="hint" data-zh="如果 IP 地址发生变化，请在家庭 Wi-Fi 下打开 http://midea-aux-guard.local/setup。">If the IP changes, open http://midea-aux-guard.local/setup on home Wi-Fi.</p>
 </main>
 <script>
+/* i18n helpers */
 /* setup helpers */
+const I18N={
+  en:{
+    connectTitle:'Connect to home Wi-Fi',
+    blockedTitle:'Storage check failed',
+    recoverTitle:'Reuse a hardware key?',
+    connectedTitle:'Wi-Fi connected',
+    switchTitle:'Switch to home Wi-Fi',
+    checkingStartup:'Checking startup…',
+    waitingBoard:'Waiting for the board. Stay connected to AuxSetup.',
+    startupWait:s=>'Startup checks in progress. About '+s+' s left.',
+    startupFinish:'Finishing startup checks. Waiting for the board to confirm.',
+    foundSingle:s=>'Found a protected HMAC key in KEY'+s+'.',
+    foundMulti:'Several protected HMAC keys were found. Select the slot previously used by Aux Guard.',
+    selectSlot:'Select a slot…',
+    reuseKey:'Reuse key',
+    reuseSlot:s=>'Reuse KEY'+s,
+    verifyingKey:s=>'Verifying KEY'+s+'… Stay on AuxSetup.',
+    reuseFailed:'Could not confirm reuse. Reload this page on AuxSetup to check the board before retrying.',
+    storageEncrypted:'Saved credentials are encrypted.',
+    storageUnavailable:'Encryption unavailable. Credentials will be saved in plaintext.',
+    armCountdown:s=>'Tap BOOT once and release to confirm permanent encryption. '+s+' s left. Keep power on. After restart, rejoin AuxSetup and check for “Saved credentials are encrypted”.',
+    armEnded:'Confirmation ended. Do not press BOOT. Rejoin AuxSetup and reload to check storage or try again.',
+    armUnconfirmed:'Request unconfirmed. Do not press BOOT. Reload to check the board. If less than a minute remains, restart the board.',
+    searchingOption:'Searching…',
+    chooseNetwork:'Choose a network…',
+    otherNetwork:'Other network…',
+    openNet:'Open',
+    securedNet:'Secured',
+    searchingNearby:'Searching nearby networks…',
+    noNewResults:'No new results. Showing the previous list. Try Rescan.',
+    scanFailed:'Scan failed. Enter a name or try again.',
+    noNetworks:'No networks found. Enter a name or rescan.',
+    oneNetwork:'1 network found.',
+    manyNetworks:n=>n+' networks found.',
+    manyNetworksStrongest:n=>n+' networks found. Strongest selected.',
+    needRescan:'Check storage with Rescan before connecting.',
+    enterSsid:'Enter the 2.4 GHz Wi-Fi name.',
+    checkPass:'Check your Wi-Fi password.',
+    checkingJoin:'Checking Wi-Fi and waiting for an IP address…',
+    checkingLost:'Checking the connection. If disconnected, rejoin AuxSetup and open 192.168.4.1.',
+    copyBlocked:'Copying was blocked. Press and hold the link to copy it, then close the hotspot.',
+    closingHotspot:'Link copied. Closing AuxSetup…',
+    closeUnconfirmed:'Link copied. Could not confirm closure. Retry on AuxSetup or paste the link on home Wi-Fi.',
+    ipChanged:'The IP address changed. Copy the new link.',
+    closesIn:s=>'AuxSetup closes in '+s+' s. Then switch to home Wi-Fi and open the link.',
+    ifClosed:'If AuxSetup closed, switch to home Wi-Fi and open the link.',
+    rejoinChannel:'Rejoin AuxSetup if Wi-Fi switched channels. Open 192.168.4.1 to resume. If the hotspot expired, restart the board.',
+    checkingFollow:'Checking Wi-Fi. If your phone disconnects, rejoin AuxSetup and open 192.168.4.1.',
+    prob_auth:'Wi-Fi authentication failed. Check your password and try again.',
+    prob_missing:'Network not found. Choose a nearby 2.4 GHz network and retry.',
+    prob_timeout:'No IP address received. Check your password and router DHCP, then try again.',
+    prob_lost:'Wi-Fi disconnected. Check your network and try again.',
+    prob_storage:'Could not save Wi-Fi. Check the board and retry.',
+    prob_default:'Connection not confirmed. Rejoin AuxSetup and retry. Restart the board if setup has expired.'
+  },
+  zh:{
+    connectTitle:'连接家庭 Wi-Fi',
+    blockedTitle:'存储校验失败',
+    recoverTitle:'是否复用硬件密钥？',
+    connectedTitle:'Wi-Fi 已连接',
+    switchTitle:'请切换回家庭 Wi-Fi',
+    checkingStartup:'正在检查启动状态…',
+    waitingBoard:'正在等待控制器响应，请保持连接 AuxSetup。',
+    startupWait:s=>'启动检查中，还需约 '+s+' 秒。',
+    startupFinish:'即将完成启动检查，等待控制器确认。',
+    foundSingle:s=>'在 KEY'+s+' 中检测到受保护的 HMAC 密钥。',
+    foundMulti:'检测到多个受保护的 HMAC 密钥。请选择此前用于 Aux Guard 的槽位。',
+    selectSlot:'请选择槽位…',
+    reuseKey:'复用密钥',
+    reuseSlot:s=>'复用 KEY'+s,
+    verifyingKey:s=>'正在验证 KEY'+s+'… 请保持连接 AuxSetup。',
+    reuseFailed:'无法确认复用结果。请在 AuxSetup 下刷新此页面检查控制器后再重试。',
+    storageEncrypted:'凭据已加密。',
+    storageUnavailable:'加密不可用，凭据将以明文保存。',
+    armCountdown:s=>'请短按一次 BOOT 确认启用加密（剩余 '+s+' 秒）。请保持供电。重启后重新连接 AuxSetup，确认显示“凭据已加密”。',
+    armEnded:'确认已超时，请勿按 BOOT 键。请重新连接 AuxSetup 并刷新页面检查存储状态或重试。',
+    armUnconfirmed:'申请结果未知，请勿按 BOOT。刷新页面检查状态。如果配网剩余时间不足 1 分钟，请重启控制器。',
+    searchingOption:'正在搜索…',
+    chooseNetwork:'请选择网络…',
+    otherNetwork:'其他网络…',
+    openNet:'开放',
+    securedNet:'加密',
+    searchingNearby:'正在搜索附近的网络…',
+    noNewResults:'未发现新网络，仍显示上次列表，可尝试重新扫描。',
+    scanFailed:'扫描失败，可手动输入名称或重试。',
+    noNetworks:'未找到网络，可手动输入名称或重新扫描。',
+    oneNetwork:'找到 1 个网络。',
+    manyNetworks:n=>'找到 '+n+' 个网络。',
+    manyNetworksStrongest:n=>'找到 '+n+' 个网络，已选中信号最强的网络。',
+    needRescan:'连接前请先点击“重新扫描”以检查存储状态。',
+    enterSsid:'请输入 2.4 GHz Wi-Fi 名称。',
+    checkPass:'请检查 Wi-Fi 密码。',
+    checkingJoin:'正在验证 Wi-Fi 并等待获取 IP 地址…',
+    checkingLost:'正在检查连接状态。如热点断开，请重新连接 AuxSetup 并打开 192.168.4.1。',
+    copyBlocked:'无法自动复制。请长按上方链接手动复制，再关闭热点。',
+    closingHotspot:'链接已复制，正在关闭 AuxSetup…',
+    closeUnconfirmed:'链接已复制，但未能确认热点关闭。可在 AuxSetup 下重试，或切回家庭 Wi-Fi 后粘贴链接。',
+    ipChanged:'IP 地址已变更，请复制新链接。',
+    closesIn:s=>'AuxSetup 将在 '+s+' 秒后关闭，随后请切回家庭 Wi-Fi 并打开链接。',
+    ifClosed:'如果 AuxSetup 已关闭，请切回家庭 Wi-Fi 并打开链接。',
+    rejoinChannel:'如果 Wi-Fi 切换了信道，请重新连接 AuxSetup 并打开 192.168.4.1 继续。如热点已过期，请重启控制器。',
+    checkingFollow:'正在验证 Wi-Fi。如果手机断开连接，请重新连接 AuxSetup 并打开 192.168.4.1。',
+    prob_auth:'Wi-Fi 认证失败，请检查密码后重试。',
+    prob_missing:'未找到该网络，请选择附近的 2.4 GHz 网络后重试。',
+    prob_timeout:'未获取到 IP 地址，请检查密码和路由器 DHCP 设置后重试。',
+    prob_lost:'Wi-Fi 已断开，请检查网络后重试。',
+    prob_storage:'无法保存 Wi-Fi 配置，请检查控制器后重试。',
+    prob_default:'未能确认连接，请重新连接 AuxSetup 后重试。如配置已过期，请重启控制器。'
+  }
+};
 const el=id=>document.getElementById(id);
-function msg(text,progress=false,field=null){
-  feedback(el('msg'),el('join'),text,progress,field);
+let recoverSlots='',networksScanned=false;
+// Keep message keys and numbers so switching languages never restarts a timer or request.
+const labels=new Map([['title',['connectTitle']]]);
+function setLabel(id,...args){
+  labels.set(id,args);
+  el(id).textContent=t(...args);
+}
+function renderNetworkLabels(){
+  for(const opt of el('networks').options){
+    if(opt.value==='')opt.textContent=t(networksScanned?'chooseNetwork':'searchingOption');
+    else if(opt.value==='manual')opt.textContent=t('otherNetwork');
+    else if(opt.dataset.ssid!==undefined){
+      opt.textContent=opt.dataset.ssid+'  ·  '+t(opt.dataset.open==='1'?'openNet':'securedNet')+'  ·  '+opt.dataset.signal+' dBm';
+    }
+  }
+}
+function rerender(){
+  for(const [id,args] of labels)el(id).textContent=t(...args);
+  if(recoverSlots){
+    el('found').textContent=recoverSlots.length===1?t('foundSingle',recoverSlots):t('foundMulti');
+    const menu=el('slot');
+    if(menu.options[0]?.value==='')menu.options[0].textContent=t('selectSlot');
+    el('reuse').textContent=menu.value?t('reuseSlot',menu.value):t('reuseKey');
+  }
+  renderNetworkLabels();
+}
+const i18n=createI18n(I18N,rerender);
+const t=i18n.t;
+function msg(key,progress=false,field=null){
+  labels.set('msg',[key]);
+  feedback(el('msg'),el('join'),key?t(key):'',progress,field);
 }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let armed=false,storageMode='',scanning=false,joining=false;
@@ -85,34 +225,34 @@ async function postSetup(path,body){
 let startupCheck=0,ready=false;
 async function checkStartup(action){
   const current=++startupCheck, note=el('startup');
-  note.textContent='';
+  setLabel('startup','');
   ready=false;
   if(!action)return;
   const button=el(action);
   button.disabled=true;
   button.before(note);
-  note.textContent='Checking startup…';
+  setLabel('startup','checkingStartup');
   while(current===startupCheck){
     let reply;
     try{reply=await request('/startup');}catch{}
     if(current!==startupCheck)return;
     if(reply==='READY'){
       ready=true;
-      note.textContent='';
+      setLabel('startup','');
       button.disabled=action==='reuse'&&!el('slot').value;
       return;
     }
     const wait=/^WAIT (\d+)$/.exec(reply);
-    note.textContent=!wait?'Waiting for the board. Stay connected to AuxSetup.':
-      Number(wait[1])?'Startup checks in progress. About '+wait[1]+' s left.':
-      'Finishing startup checks. Waiting for the board to confirm.';
+    if(!wait)setLabel('startup','waitingBoard');
+    else if(Number(wait[1]))setLabel('startup','startupWait',wait[1]);
+    else setLabel('startup','startupFinish');
     await sleep(1000);
   }
 }
 function blockSetup(){
   checkStartup();
   storageMode='blocked';
-  el('title').textContent='Storage check failed';
+  setLabel('title','blockedTitle');
   el('connect').hidden=el('recover').hidden=true;
   el('blocked').hidden=false;
   resetScroll();
@@ -120,19 +260,19 @@ function blockSetup(){
 function showRecovery(slots){
   if(!/^[0-5]{1,6}$/.test(slots)||new Set(slots).size!==slots.length)throw Error();
   storageMode='recover';
+  recoverSlots=slots;
   el('connect').hidden=true;
   el('recover').hidden=false;
-  el('title').textContent='Reuse a hardware key?';
+  setLabel('title','recoverTitle');
   const single=slots.length===1, menu=el('slot'), button=el('reuse'), info=el('reuseInfo');
-  el('found').textContent=single?'Found a protected HMAC key in KEY'+slots+'.':
-    'Several protected HMAC keys were found. Select the slot previously used by Aux Guard.';
+  el('found').textContent=single?t('foundSingle',slots):t('foundMulti');
   el('chooseSlot').hidden=single;
-  menu.replaceChildren(new Option('Select a slot…',''));
+  menu.replaceChildren(new Option(t('selectSlot'),''));
   for(const n of slots)menu.add(new Option('KEY'+n,n));
   menu.value=single?slots:'';
   menu.onchange=()=>{
     button.disabled=!ready||!menu.value;
-    button.textContent=menu.value?'Reuse KEY'+menu.value:'Reuse key';
+    button.textContent=menu.value?t('reuseSlot',menu.value):t('reuseKey');
   };
   menu.onchange();
   checkStartup('reuse');
@@ -141,12 +281,13 @@ function showRecovery(slots){
     if(!ready||!slot||!slots.includes(slot)||button.disabled)return;
     button.disabled=menu.disabled=true;
     info.classList.add('progress');
-    info.textContent='Verifying KEY'+slot+'… Stay on AuxSetup.';
+    setLabel('reuseInfo','verifyingKey',slot);
     let reply;
     try{reply=await postSetup('/reuse',slot);}catch{}
     if(reply==='BLOCKED')return blockSetup();
     if(reply==='ENCRYPTED'){
-      el('title').textContent='Connect to home Wi-Fi';
+      recoverSlots='';
+      setLabel('title','connectTitle');
       el('recover').hidden=true;
       el('connect').hidden=false;
       renderStorage('encrypted');
@@ -155,11 +296,11 @@ function showRecovery(slots){
     }
     info.classList.remove('progress');
     if(reply==='WAIT'){
-      info.textContent='';
+      setLabel('reuseInfo','');
       menu.disabled=false;
       checkStartup('reuse');
     }else{
-      info.textContent='Could not confirm reuse. Reload this page on AuxSetup to check the board before retrying.';
+      setLabel('reuseInfo','reuseFailed');
     }
     info.scrollIntoView({block:'center'});
   };
@@ -170,8 +311,7 @@ function renderStorage(mode){
   el('storage').hidden=false;
   el('choice').hidden=mode!=='plain';
   if(mode!=='plain')el('encrypt').checked=false;
-  el('storageMsg').textContent=mode==='encrypted'?'Saved credentials are encrypted.':
-    mode==='plain'?'':'Encryption unavailable. Credentials will be saved in plaintext.';
+  setLabel('storageMsg',mode==='encrypted'?'storageEncrypted':mode==='plain'?'':'storageUnavailable');
   adjustChoice();
 }
 function adjustChoice(){
@@ -192,10 +332,10 @@ function countdown(left){
   function tick(){
     const seconds=Math.ceil((end-Date.now())/1000);
     if(seconds>0){
-      info.textContent='Tap BOOT once and release to confirm permanent encryption. '+seconds+' s left. Keep power on. After restart, rejoin AuxSetup and check for “Saved credentials are encrypted”.';
+      setLabel('storageMsg','armCountdown',seconds);
       setTimeout(tick,500);
     }else{
-      info.textContent='Confirmation ended. Do not press BOOT. Rejoin AuxSetup and reload to check storage or try again.';
+      setLabel('storageMsg','armEnded');
       info.classList.remove('progress');
       el('new').disabled=false;
       armed=false;
@@ -214,7 +354,7 @@ el('arm').onclick=async()=>{
     countdown(60-(Date.now()-started)/1000);
   }catch{
     const info=el('storageMsg');
-    info.textContent='Request unconfirmed. Do not press BOOT. Reload to check the board. If less than a minute remains, restart the board.';
+    setLabel('storageMsg','armUnconfirmed');
     info.scrollIntoView({block:'center'});
     el('new').disabled=false;
   }
@@ -244,7 +384,6 @@ function selectNetwork(reset){
   el('join').disabled=!option?.value;
   el('pass').disabled=open||!option?.value;
   if(reset||open)el('pass').value='';
-
 }
 function parseNetworks(raw){
   const names=[];
@@ -279,10 +418,10 @@ async function readNetworks(){
 }
 async function scan(rescan=false){
   if(scanning||joining)return;
-  const menu=el('networks'),state=el('scanState');
+  const menu=el('networks');
   scanning=true;el('scan').disabled=true;
   let items=[],error=false;
-  state.textContent='Searching nearby networks…';
+  setLabel('scanState','searchingNearby');
   if(rescan){
     try{
       await postSetup('/rescan','scan');
@@ -303,52 +442,56 @@ async function scan(rescan=false){
   const old=menu.selectedOptions[0],previous=old?.dataset.ssid;
   const manual=old?.value==='manual'&&(el('ssid').value||el('pass').value);
   if(!items.length&&menu.querySelector('option[data-ssid]')){
-    state.textContent='No new results. Showing the previous list. Try Rescan.';
+    setLabel('scanState','noNewResults');
     return;
   }
-  menu.replaceChildren(new Option('Choose a network…',''));
+  networksScanned=true;
+  menu.replaceChildren(new Option(t('chooseNetwork'),''));
   let keep='';
   for(const [i,item] of items.entries()){
-    const option=new Option(item.name+'  ·  '+(item.open==='1'?'Open':'Secured')+'  ·  '+item.signal+' dBm',String(i+1));
-    option.dataset.ssid=item.name;option.dataset.open=item.open;
+    const option=new Option(item.name+'  ·  '+t(item.open==='1'?'openNet':'securedNet')+'  ·  '+item.signal+' dBm',String(i+1));
+    option.dataset.ssid=item.name;option.dataset.open=item.open;option.dataset.signal=String(item.signal);
     menu.add(option);
     if(previous===item.name&&old?.dataset.open===item.open)keep=option.value;
   }
-  menu.add(new Option('Other network…','manual'));
+  menu.add(new Option(t('otherNetwork'),'manual'));
   // Never carry a password across a change of network.
   const preserve=!!(keep&&el('pass').value);
   menu.value=manual||!items.length?'manual':preserve?keep:'1';
   selectNetwork(!manual&&!preserve);
   if(!items.length){
-    state.textContent=error?'Scan failed. Enter a name or try again.':'No networks found. Enter a name or rescan.';
+    setLabel('scanState',error?'scanFailed':'noNetworks');
+  }else if(items.length===1){
+    setLabel('scanState','oneNetwork');
+  }else if(!preserve&&!manual){
+    setLabel('scanState','manyNetworksStrongest',items.length);
   }else{
-    state.textContent=items.length===1?'1 network found.':items.length+' networks found.';
-    if(!preserve&&!manual&&items.length>1)state.textContent+=' Strongest selected.';
+    setLabel('scanState','manyNetworks',items.length);
   }
 }
 el('networks').onchange=()=>selectNetwork(true);
 el('scan').onclick=()=>scan(true);
 el('join').onclick=async()=>{
   if(joining||scanning||armed||storageMode==='recover'||el('encrypt').checked)return;
-  if(!storageMode||storageMode==='blocked')return msg('Check storage with Rescan before connecting.');
+  if(!storageMode||storageMode==='blocked')return msg('needRescan');
   const option=el('networks').selectedOptions[0];
   const enc=new TextEncoder();
   const ssid=enc.encode(option.dataset.ssid||el('ssid').value);
   const pass=enc.encode(option.dataset.open==='1'?'':el('pass').value);
-  if(!ssid.length||ssid.length>32)return msg('Enter the 2.4 GHz Wi-Fi name.',false,el('ssid'));
+  if(!ssid.length||ssid.length>32)return msg('enterSsid',false,el('ssid'));
   if((pass.length<8&&option.dataset.open!=='1')||pass.length>64)
-    return msg('Check your Wi-Fi password.',false,el('pass'));
+    return msg('checkPass',false,el('pass'));
   joining=true;
   el('new').disabled=true;
   document.activeElement?.blur();
-  msg('Checking Wi-Fi and waiting for an IP address…',true);
+  msg('checkingJoin',true);
   const payload=new Uint8Array([ssid.length,...ssid,...pass]);
   el('pass').value='';
   try{
     if(await postSetup('/join',payload)!=='CHECKING')throw Error();
   }catch{
     // A channel change can interrupt the response. Read the board before retrying.
-    msg('Checking the connection. If disconnected, rejoin AuxSetup and open 192.168.4.1.',true);
+    msg('checkingLost',true);
   }
   await follow(true);
 };
@@ -358,7 +501,7 @@ function continueHome(){
   leaving=true;
   el('handoff').hidden=true;
   el('continue').hidden=false;
-  el('title').textContent='Switch to home Wi-Fi';
+  setLabel('title','switchTitle');
   resetScroll();
   setTimeout(()=>location.replace(el('go').href),12000);
 }
@@ -371,19 +514,19 @@ async function finishHandoff(manual=false){
   if(leaving||link!==setupLink.textContent)return;
   info.classList.toggle('progress',copied);
   if(!copied){
-    info.textContent='Copying was blocked. Press and hold the link to copy it, then close the hotspot.';
+    setLabel('copyMsg','copyBlocked');
     finish.hidden=false;
     copy.disabled=finish.disabled=false;
     return;
   }
-  info.textContent='Link copied. Closing AuxSetup…';
+  setLabel('copyMsg','closingHotspot');
   try{
     if(await postSetup('/finish',new URL(link).hostname)!=='OK')throw Error();
     if(link===setupLink.textContent)continueHome();
   }catch{
     if(leaving||link!==setupLink.textContent)return;
     info.classList.remove('progress');
-    info.textContent='Link copied. Could not confirm closure. Retry on AuxSetup or paste the link on home Wi-Fi.';
+    setLabel('copyMsg','closeUnconfirmed');
     copy.disabled=finish.disabled=false;
   }
 }
@@ -392,25 +535,25 @@ el('finish').onclick=()=>finishHandoff(true);
 function showLink(ip,seconds){
   const link='http://'+ip+'/setup';
   if(setupLink.textContent!==link){
-    el('title').textContent='Wi-Fi connected';
+    setLabel('title','connectedTitle');
     el('connect').hidden=true;
     el('next').hidden=false;
     el('copy').disabled=el('finish').disabled=false;
     el('finish').hidden=true;
     el('copyMsg').classList.remove('progress');
-    el('copyMsg').textContent=setupLink.textContent?'The IP address changed. Copy the new link.':'';
+    setLabel('copyMsg',setupLink.textContent?'ipChanged':'');
     setupLink.textContent=el('go').href=link;
     resetScroll();
   }
   closeAt=Date.now()+seconds*1000;
-  el('remaining').textContent='AuxSetup closes in '+seconds+' s. Then switch to home Wi-Fi and open the link.';
+  setLabel('remaining','closesIn',seconds);
 }
 const problems={
-  auth:'Wi-Fi authentication failed. Check your password and try again.',
-  missing:'Network not found. Choose a nearby 2.4 GHz network and retry.',
-  timeout:'No IP address received. Check your password and router DHCP, then try again.',
-  lost:'Wi-Fi disconnected. Check your network and try again.',
-  storage:'Could not save Wi-Fi. Check the board and retry.'
+  auth:'prob_auth',
+  missing:'prob_missing',
+  timeout:'prob_timeout',
+  lost:'prob_lost',
+  storage:'prob_storage'
 };
 async function follow(submitted=false){
   let misses=0;
@@ -423,9 +566,9 @@ async function follow(submitted=false){
       misses=0;
     }catch{
       if(closeAt){
-        el('remaining').textContent='If AuxSetup closed, switch to home Wi-Fi and open the link.';
+        setLabel('remaining','ifClosed');
       }else{
-        msg('Rejoin AuxSetup if Wi-Fi switched channels. Open 192.168.4.1 to resume. If the hotspot expired, restart the board.');
+        msg('rejoinChannel');
       }
       if(++misses>=6&&!closeAt){
         joining=false;el('new').disabled=false;
@@ -444,18 +587,19 @@ async function follow(submitted=false){
       showLink(value,Number(left));
     }else if(status==='checking'){
       joining=true;el('new').disabled=true;
-      if(!closeAt)msg('Checking Wi-Fi. If your phone disconnects, rejoin AuxSetup and open 192.168.4.1.',true);
+      if(!closeAt)msg('checkingFollow',true);
     }else{
       el('connect').hidden=false;el('next').hidden=true;
-      el('title').textContent='Connect to home Wi-Fi';
+      setLabel('title','connectTitle');
       joining=false;closeAt=0;setupLink.textContent='';
       el('new').disabled=false;
       if(!storageMode)await scan();
       if(status==='idle'&&!submitted)return msg('');
-      return msg(problems[status]||'Connection not confirmed. Rejoin AuxSetup and retry. Restart the board if setup has expired.',false,el('pass'));
+      return msg(problems[status]||'prob_default',false,el('pass'));
     }
     await sleep(closeAt?2000:1200);
   }
 }
+i18n.apply();
 msg('');follow();
 </script></html>

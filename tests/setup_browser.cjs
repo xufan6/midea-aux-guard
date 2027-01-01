@@ -4,14 +4,20 @@ const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const source = file => fs.readFileSync(path.join(__dirname, '..', 'main', file), 'utf8');
+const {gunzipSync} = require('node:zlib');
+function source(file) {
+    const html = path.join(__dirname, '..', 'main', file);
+    const body = gunzipSync(fs.readFileSync(html + '.gz'));
+    assert(body.equals(fs.readFileSync(html)), file + ' gzip mismatch');
+    return body.toString('utf8');
+}
 const ap = 'http://192.168.4.1';
 const lan = 'http://192.168.10.50';
 const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
     "frame-ancestors 'none'; form-action 'none'; base-uri 'none'; connect-src 'self'";
 
 async function join(browser) {
-    const page = await browser.newPage({viewport:{width:320,height:760}});
+    const page = await browser.newPage({locale:'en-US',viewport:{width:320,height:760}});
     page.setDefaultTimeout(8000);
     let rescanned=false, attempts=0, state='idle', closed=0, switches=0;
     const setupLink='http://192.168.10.50/setup';
@@ -98,7 +104,7 @@ async function join(browser) {
 }
 
 async function manualLink(browser) {
-    const page=await browser.newPage({viewport:{width:320,height:760}});
+    const page=await browser.newPage({locale:'en-US',viewport:{width:320,height:760}});
     page.setDefaultTimeout(6500);
     let ip='192.168.10.50',closes=0;
     await page.addInitScript(()=>{
@@ -139,7 +145,7 @@ async function manualLink(browser) {
 }
 
 async function resumeSetup(browser) {
-    const page=await browser.newPage({viewport:{width:360,height:720}});
+    const page=await browser.newPage({locale:'en-US',viewport:{width:360,height:720}});
     page.setDefaultTimeout(5000);
     let state='armed 2';
     await page.route('**/*',async route=>{
@@ -165,7 +171,7 @@ async function resumeSetup(browser) {
 }
 
 async function startupPage(browser, recovery) {
-    const page=await browser.newPage({viewport:{width:320,height:740}});
+    const page=await browser.newPage({locale:'en-US',viewport:{width:320,height:740}});
     page.setDefaultTimeout(6500);
     let boot='WAIT 1',writes=0;
     await page.route('**/*',async route=>{
@@ -203,7 +209,7 @@ async function startupPage(browser, recovery) {
 }
 
 async function storagePage(browser) {
-    const page=await browser.newPage({viewport:{width:320,height:760}});
+    const page=await browser.newPage({locale:'en-US',viewport:{width:320,height:760}});
     let requested=0, mode='plain';
     await page.route('**/*',async route=>{
         const req=route.request();
@@ -239,7 +245,7 @@ async function storagePage(browser) {
 }
 
 async function recoveryPage(browser, scenario) {
-    const page=await browser.newPage({viewport:{width:320,height:740}});
+    const page=await browser.newPage({locale:'en-US',viewport:{width:320,height:740}});
     page.setDefaultTimeout(7000);
     const multiple=scenario==='multiple';
     let calls=0,joins=0,loads=0,mode='recover';
@@ -321,7 +327,8 @@ async function recoveryPage(browser, scenario) {
 }
 
 async function enrollment(browser, scenario, width) {
-    const page = await browser.newPage({ viewport: { width, height: 820 }, serviceWorkers: 'block' });
+    const page = await browser.newPage({ viewport: { width, height: 820 }, serviceWorkers: 'block',
+        locale: scenario === 'chinese' ? 'zh-CN' : 'en-US' });
     page.setDefaultTimeout(7500);
     const errors = [];
     let loads=0,logins=0;
@@ -441,8 +448,37 @@ async function enrollment(browser, scenario, width) {
     await page.goto(lan + '/');
     assert.equal(await page.locator('input[type=file]').count(), 0);
     assert(!(await page.locator('body').textContent()).includes('plaintext'));
-    assert((await page.locator('#auth').textContent()).includes('local HTTP'));
-    if (scenario === 'expired-session') {
+    assert.match(await page.locator('#auth').textContent(), scenario==='chinese' ? /HTTP/ : /local HTTP/);
+    if (scenario === 'chinese') {
+        await page.locator('#auth').waitFor();
+        assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
+        assert.match(await page.innerText('#title'), /美居/);
+        await page.click('#login');
+        assert.match(await page.innerText('#message'), /账号|帐号/);
+        await page.fill('#account', 'example');
+        await page.fill('#pw', 'test-only');
+        await page.click('#login');
+        await page.locator('.check.ok').waitFor();
+        const checks = await page.locator('.check').allInnerTexts();
+        assert.equal(checks.length, 3);
+        assert(checks.every(s => /[一-龥]/.test(s)));
+        assert.match(await page.innerText('#choices'), /Desk AC/);
+        const boxes=page.locator('#choices input');
+        await boxes.nth(1).uncheck();
+        await page.click('#langSwitch');
+        assert.equal(await page.innerText('#save'),'Save 2 ACs and restart');
+        assert.equal(await boxes.nth(1).isChecked(),false);
+        assert.match(await page.innerText('#choices'),/Status verified/);
+        await page.click('#langSwitch');
+        assert.match(await page.innerText('#save'), /2.*重启/);
+        assert.equal(loads,1);
+        assert.equal(commits, 0);
+        await fits();
+        await page.click('#save');
+        await page.locator('#done').waitFor();
+        assert.match(await page.innerText('#title'), /保存/);
+        assert.deepEqual(saves, [[ids()[0],ids()[2]]]);
+    } else if (scenario === 'expired-session') {
         await page.getByText('Setup expired', { exact: false }).waitFor();
         assert(await page.locator('#auth').isHidden());
     } else if (scenario === 'login' || scenario === 'limit') {
@@ -585,8 +621,92 @@ async function enrollment(browser, scenario, width) {
 
 
 const before='chip=ESP32-S3 version=0.4.0 slot=ota_0 setup_step=0 uptime_s=60 devices=1 wifi=1 pairs=2 online=1 ac1=00000000,1234,online';
+// Deliberately use English-looking names that must never pass through the translator.
+async function languages(browser) {
+  const page = await browser.newPage({locale:'zh-CN',viewport:{width:320,height:780}});
+  page.setDefaultTimeout(6000);
+  const errors=[];
+  let phase='idle';
+  const ac=before +
+    ' ac1_name=Online ac1_room=Online storage=encrypted storage_slot=3 ac1_seen_s=55 ac1_aux_off=2' +
+    ' ac1_power=1 ac1_mode=4 ac1_aux_heating=0 ac1_target_c=24.5 ac1_timer_off_min=21 ac1_fan=102 ac1_swing=12' +
+    ' updates=idle boot_ready=1 upload_s=0';
+  const html=file=>({body:source(file),contentType:'text/html; charset=utf-8',headers:{'Content-Security-Policy':policy}});
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',route=>{
+    const req=route.request(),url=req.url();
+    if(req.method()==='GET'){
+      if(url===ap+'/')return route.fulfill(html('join.html'));
+      if(url===ap+'/handoff')return route.fulfill({body:phase});
+      if(url===ap+'/networks')return route.fulfill({headers:{'X-Storage':'plain'},body:'-39 0 4f6e6c696e65'});
+      if(url===ap+'/startup')return route.fulfill({body:'WAIT 4'});
+      if(url===lan+'/')return route.fulfill(html('status.html'));
+      if(url===lan+'/status')return route.fulfill({body:ac});
+    }
+    errors.push('Unexpected request '+url);
+    return route.abort();
+  });
+  const lang=()=>page.locator('html').getAttribute('lang');
+  const fits=async()=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.goto(ap+'/');
+  await page.locator('#join:enabled').waitFor();
+  assert.equal(await lang(),'zh-CN');
+  assert.match(await page.innerText('#title'),/[一-龥]/);
+  assert.match(await page.innerText('#networks'),/Online/);
+  await page.fill('#pass','short');
+  await page.click('#join');
+  assert.match(await page.innerText('#msg'),/密码/);
+  await page.click('#langSwitch');
+  assert.equal(await lang(),'en');
+  assert.equal(await page.inputValue('#pass'),'short');
+  assert.match(await page.innerText('#msg'),/password/);
+  await page.click('#langSwitch');
+  await page.check('#encrypt');
+  await page.locator('#startup').filter({hasText:/4\s*秒/}).waitFor();
+  assert.match(await page.innerText('#explain'),/永久|不可/);
+  assert(await page.isDisabled('#arm'));
+  await fits();
+  phase='ready 192.168.10.50 80';
+  await page.reload();
+  await page.locator('#next').waitFor();
+  assert.equal(await page.innerText('#setupLink'),lan+'/setup');
+  assert.match(await page.innerText('#copy'),/复制/);
+  await fits();
+  await page.goto(lan+'/');
+  await page.click('#ac1 summary');
+  assert.equal(await lang(),'zh-CN');
+  const acText=await page.innerText('#ac1');
+  for(const pattern of [/Online/,/制热/,/电辅热/,/24\.5°C/,/21\s*分钟/,/今天/])assert.match(acText,pattern);
+  assert.match(await page.innerText('#board'),/加密.*KEY3/);
+  await page.click('#manual summary');
+  assert.match(await page.innerText('#window'),/BOOT/);
+  assert.match(await page.innerText('#manual'),/凭据|凭证/);
+  assert(await page.isDisabled('#send'));
+  await fits();
+  await page.click('#langSwitch');
+  assert.match(await page.innerText('#ac1'),/Disabled/);
+  assert.match(await page.innerText('#manual'),/Locked/);
+  assert(await page.isDisabled('#send'));
+  await page.reload();
+  assert.equal(await lang(),'en');
+  await page.evaluate(()=>sessionStorage.clear());
+  for (const [preferences,expected] of [[['zh-Hant-TW'],'zh-CN'],[['fr','zh-Hans'],'zh-CN'],[['en-GB','zh'],'en'],[['de'],'en']]){
+    await page.addInitScript(langs=>{
+      Object.defineProperty(window,'sessionStorage',{configurable:true,get(){throw Error('Unavailable')}});
+      Object.defineProperty(navigator,'languages',{value:langs,configurable:true});
+      Object.defineProperty(navigator,'language',{value:langs[0],configurable:true});
+    },preferences);
+    await page.reload();
+    await page.locator('#live').waitFor();
+    assert.equal(await lang(),expected,preferences.join(','));
+  }
+  assert.deepEqual(errors,[]);
+  await page.close();
+  console.log('PASS locale negotiation, mobile setup, storage, AC settings and OTA');
+}
+
 async function activityPage(browser) {
-  const page = await browser.newPage({viewport:{width:320,height:780},timezoneId:'Asia/Shanghai'});
+  const page = await browser.newPage({locale:'en-US',viewport:{width:320,height:780},timezoneId:'Asia/Shanghai'});
   await page.clock.setFixedTime(new Date('2026-05-12T00:00:45+08:00'));
   page.setDefaultTimeout(7000);
   const base = before.replace('uptime_s=60', 'uptime_s=120') +
@@ -635,7 +755,7 @@ async function activityPage(browser) {
 
 
 async function updates(browser,chip) {
-  const page = await browser.newPage({viewport:{width:320,height:760}});
+  const page = await browser.newPage({locale:'en-US',viewport:{width:320,height:760}});
   page.setDefaultTimeout(8000);
   let ready=0,seconds=0,state='idle', checks=0, confirms=0, installs=0;
   const unexpected=[];
@@ -678,7 +798,17 @@ async function updates(browser,chip) {
   await page.click('#refresh');
   await page.locator('#send:enabled').waitFor();
   assert(await page.locator('#window').innerText().then(s=>s.includes('One upload')));
+  assert(await page.evaluate(()=>{
+    const before=expires;
+    document.getElementById('langSwitch').click();
+    return before===expires;
+  }));
+  assert.equal(await page.innerText('#filename'),'test.ota.bin');
+  assert.match(await page.innerText('#window'),/剩余/);
+  assert.match(await page.innerText('#install'),/安装.*0.4.1/);
+  assert(await page.locator('#send').isEnabled());
   await page.click('#send'); // dismiss, no upload
+  await page.click('#langSwitch');
   assert.equal(confirms,2);
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   file[12]=chip==='ESP32-C3'?9:5;
@@ -703,8 +833,8 @@ async function updates(browser,chip) {
     try {
         await Promise.all(['single','multiple','lost','blocked','mismatch'].map(s=>recoveryPage(browser,s)));
         await Promise.all([resumeSetup(browser),startupPage(browser,true),startupPage(browser,false)]);
-        await Promise.all([join(browser),manualLink(browser),storagePage(browser),activityPage(browser),updates(browser,'ESP32-S3'),updates(browser,'ESP32-C3')]);
-        for(const group of [['login','expired-session','limit','cancel'],['full','storage','late-check','capacity','idle'],['offline','expired','same-suffix','during','cancel-check','slow-restart'],
+        await Promise.all([languages(browser),join(browser),manualLink(browser),storagePage(browser),activityPage(browser),updates(browser,'ESP32-S3'),updates(browser,'ESP32-C3')]);
+        for(const group of [['login','expired-session','limit','cancel','chinese'],['full','storage','late-check','capacity','idle'],['offline','expired','same-suffix','during','cancel-check','slow-restart'],
           ['read-error','retry-list','short-window','stale','invalid-mask','lost-save']])
             await Promise.all(group.map(s=>enrollment(browser,s,s==='offline'?1024:360)));
     } finally { await browser.close(); }

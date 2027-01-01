@@ -1,10 +1,17 @@
 #!/usr/bin/env python3
 """Embed the open-source provider's protocol parameters, never user settings."""
+import gzip
 import json
 from pathlib import Path
 from importlib.metadata import version
 
 from midealocal.cloud import SUPPORTED_CLOUDS
+
+
+def write_page(path: Path, html: str) -> None:
+    raw = html.encode("utf-8")
+    path.write_bytes(raw)
+    path.with_name(path.name + ".gz").write_bytes(gzip.compress(raw, compresslevel=9, mtime=0))
 
 
 def prepare():
@@ -19,15 +26,19 @@ def prepare():
     scripts += [(root / "vendor" / (m + ".js")).read_text() for m in ("core", "md5", "sha256", "hmac")]
     scripts += ["const provider=" + json.dumps(fields).replace("<", "\\u003c") + ";",
                 (root / "meiju.js").read_text()]
+    i18n = (root / "i18n.js").read_text()
     page = (root / "enroll.template.html").read_text().replace("/* browser bundle */", "\n".join(scripts))
     page = page.replace("/* setup styles */", (root / "setup.css").read_text())
     page = page.replace("/* setup helpers */", (root / "setup.js").read_text())
-    (root / "enroll.html").write_text(page)
+    page = page.replace("/* i18n helpers */", i18n)
+    write_page(root / "enroll.html", page)
     join = (root / "join.template.html").read_text()
     join = join.replace("/* setup styles */", (root / "setup.css").read_text())
-    (root / "join.html").write_text(join.replace("/* setup helpers */", (root / "setup.js").read_text()))
-    status = (root / "index.html").read_text().replace("/* update controls */", (root / "updates.js").read_text())
-    (root / "status.html").write_text(status)
+    join = join.replace("/* setup helpers */", (root / "setup.js").read_text())
+    write_page(root / "join.html", join.replace("/* i18n helpers */", i18n))
+    status = (root / "index.html").read_text().replace("/* i18n helpers */", i18n)
+    status = status.replace("/* update controls */", (root / "updates.js").read_text())
+    write_page(root / "status.html", status)
     print("Built the offline enrollment page. No device or user profiles were read.")
 
 

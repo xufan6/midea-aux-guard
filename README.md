@@ -8,6 +8,8 @@ On the [Midea KFR-35GW/WCBD3@](https://assets.midea.com/ImageStore/109102/instru
 
 ## Three steps to get started
 
+Setup, Status and the USB installer use English or Simplified Chinese based on your browser preferences. Switch with **中文** or **EN** at the top of the page. The serial port picker and installation dialogs may use a different language.
+
 Use a **4 MB ESP32-C3 or ESP32-S3 SuperMini** with Midea V3 LAN air conditioners. The board needs 2.4 GHz Wi-Fi. Keep it and the ACs on a trusted LAN that allows broadcasts and direct communication.
 
 ### 1. Install from a browser

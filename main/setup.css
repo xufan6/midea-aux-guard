@@ -1,7 +1,7 @@
 *{box-sizing:border-box}
 :root{color-scheme:light;--ink:#163532;--dim:#496660;--accent:#08685b;--line:#d5e2de}
 body{margin:0 auto;max-width:510px;background:#f4f8f6;color:var(--ink);padding:clamp(16px,4vh,36px) 16px 28px;font:16px/1.46 system-ui,sans-serif}
-header{font-size:13px;color:var(--accent);font-weight:650;letter-spacing:.04em}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--accent);font-weight:650;letter-spacing:.04em}
 h1{font-size:clamp(23px,6vw,29px);line-height:1.2;margin:8px 0 18px}
 main,fieldset,section{margin:0;padding:18px;min-width:0;background:white;border:1px solid var(--line);border-radius:16px}
 label{display:block;font-weight:600}label+input,label input{margin-top:6px}
@@ -11,6 +11,7 @@ input[aria-invalid=true]{border-color:#b43c23}
 button,a{margin-top:16px;background:var(--accent);border:0;color:white;text-align:center;font-weight:600;text-decoration:none;cursor:pointer}
 .secondary{background:#e9f2ef;color:var(--accent)}
 .inline{margin:0;padding:7px 0;background:transparent;color:var(--accent);width:auto;font-size:15px}
+.lang{margin:0;width:auto;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:white;color:var(--dim);font-size:13px;font-weight:600;letter-spacing:0;line-height:1.2;flex-shrink:0}
 button:disabled{opacity:.55;cursor:default}
 button:first-child{margin-top:0}
 :focus-visible{outline:3px solid #429e8e;outline-offset:3px}
@@ -20,7 +21,7 @@ details{margin:16px 2px 0}summary{cursor:pointer;font-weight:550}details p{margi
 .feedback.progress{color:#09584e;background:#e9f5f1}
 .feedback:empty,[hidden]{display:none!important}
 .field{margin-top:16px}
-[lang=zh-CN]{color:var(--ink);font-weight:550;display:inline-block}
+small [lang=zh-CN]{color:var(--ink);font-weight:550;display:inline-block}
 #cancel{background:transparent;color:var(--dim);margin-top:10px}
 #choices{margin:4px 0}
 .ac{cursor:pointer;display:flex;align-items:center;gap:12px;padding:12px 0;overflow-wrap:anywhere}

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>USB installation · Midea Aux Guard</title>
+<title data-zh="USB 安装 · Midea Aux Guard">USB installation · Midea Aux Guard</title>
 <script type="module" src="./esp-web-tools/install-button.js"></script>
 <style>
 *{box-sizing:border-box}
@@ -11,8 +11,9 @@
 body{margin:0}
 main{width:min(100% - 32px,660px);margin:clamp(16px,5vh,60px) auto}
 header,footer,button,.meta{display:flex;align-items:center;gap:10px}
-header{font-weight:660;margin-bottom:22px;font-size:18px}
-header a{margin-left:auto;font-size:15px;font-weight:500}
+header{font-weight:660;margin-bottom:22px;font-size:18px;flex-wrap:wrap}
+.head-links{margin-left:auto;display:flex;align-items:center;gap:12px}
+header a{font-size:15px;font-weight:500}
 a{color:var(--accent);text-underline-offset:3px}
 article{background:white;border:1px solid #d7e4df;border-radius:20px;box-shadow:0 8px 32px #19343108;padding:clamp(18px,5vw,36px)}
 .meta{justify-content:space-between;color:#405f5b;font-size:14px;flex-wrap:wrap;gap:4px}
@@ -23,6 +24,8 @@ p{margin:8px 0;color:#3a5551}
 aside{border-left:3px solid #bf6a20;background:#fff5e6;padding:12px 16px;margin:20px 0;color:#69360e;border-radius:0 10px 10px 0}
 button{justify-content:center;width:100%;background:var(--accent);color:white;border:none;padding:14px;font:600 16px/1.4 system-ui,sans-serif;cursor:pointer;border-radius:12px}
 button:hover{background:#004f46}
+.lang{width:auto;padding:4px 10px;border:1px solid #d7e4df;border-radius:999px;background:white;color:#405f5b;font-size:13px;font-weight:600;line-height:1.2}
+.lang:hover{background:#e7f0ed}
 esp-web-install-button:not(:defined),esp-web-install-button:defined + p{display:none}
 ol{margin:0;padding-left:23px}
 li+li{margin-top:8px}
@@ -41,35 +44,42 @@ footer{justify-content:center;flex-wrap:wrap;gap:8px 18px;font-size:14px;margin:
       </g>
     </svg>
     Midea Aux Guard
-    <a href="https://github.com/xufan6/midea-aux-guard">GitHub</a>
+    <div class="head-links">
+      <a href="https://github.com/xufan6/midea-aux-guard">GitHub</a>
+      <button id="langSwitch" type="button" class="lang"></button>
+    </div>
   </header>
   <article>
     <div class="meta">ESP32-C3 / S3 SuperMini · 4 MB <a href="https://github.com/xufan6/midea-aux-guard/releases/tag/@TAG@">@TAG@</a></div>
-    <h1>First install via USB</h1>
-    <p>Use desktop Chrome or Edge. Connect your board with a USB data cable and close any serial monitor.</p>
-    <aside><strong>Web installation erases all flash</strong>, including Wi-Fi, AC credentials and the storage binding. A programmed hardware key survives erasure. Confirm its reuse on AuxSetup only if you recognize it. You must set up Wi-Fi and ACs again. Upgrading from v0.4.0 requires a clean installation. For compatible updates, use <strong>Status → Firmware updates</strong> on home Wi-Fi to keep settings.</aside>
+    <h1 data-zh="通过 USB 首次安装">First install via USB</h1>
+    <p data-zh="请使用桌面版 Chrome 或 Edge 浏览器。用 USB 数据线连接开发板，并关闭所有串口监视器。">Use desktop Chrome or Edge. Connect your board with a USB data cable and close any serial monitor.</p>
+    <aside><strong data-zh="网页安装会擦除全部闪存">Web installation erases all flash</strong><span data-zh="，包括 Wi-Fi、空调凭据和存储绑定。硬件密钥仍保留。从 v0.4.0 升级需全新安装，随后重新配网并录入空调。更新兼容版本时，请在家庭 Wi-Fi 下打开 ">, including Wi-Fi, AC credentials and the storage binding. A programmed hardware key survives erasure. Confirm its reuse on AuxSetup only if you recognize it. You must set up Wi-Fi and ACs again. Upgrading from v0.4.0 requires a clean installation. For compatible updates, use </span><strong data-zh="状态页 → 固件更新">Status → Firmware updates</strong><span data-zh="，以保留现有配置。"> on home Wi-Fi to keep settings.</span></aside>
     <esp-web-install-button manifest="./firmware/manifest.json">
-      <button slot="activate">Install and erase settings</button>
-      <p slot="unsupported">Open this page in desktop Chrome or Edge to use Web Serial.</p>
-      <p slot="not-allowed">Use HTTPS or localhost to connect over USB.</p>
+      <button slot="activate" data-zh="安装并擦除现有配置">Install and erase settings</button>
+      <p slot="unsupported" data-zh="请在桌面版 Chrome 或 Edge 中打开此页面以使用 Web Serial。">Open this page in desktop Chrome or Edge to use Web Serial.</p>
+      <p slot="not-allowed" data-zh="请通过 HTTPS 或 localhost 访问以连接 USB。">Use HTTPS or localhost to connect over USB.</p>
     </esp-web-install-button>
-    <p>Loading the installer… If it does not load, use the <a href="https://github.com/xufan6/midea-aux-guard/releases/tag/@TAG@">factory image</a>.</p>
-    <details><summary>Manual installation with esptool</summary>
-      <p>On a blank board, write the matching <code>.factory.bin</code> at address 0. A normal <code>write-flash</code> erases only the affected sectors. For a clean reinstall on a used board, run <code>esptool erase-flash</code> on the correct port first. This removes all settings. Use compatible OTA to keep them.</p>
+    <p><span data-zh="正在加载安装程序… 如果加载失败，可下载">Loading the installer… If it does not load, use the </span><a href="https://github.com/xufan6/midea-aux-guard/releases/tag/@TAG@" data-zh="工厂镜像">factory image</a><span data-zh="。">.</span></p>
+    <details><summary data-zh="使用 esptool 手动安装">Manual installation with esptool</summary>
+      <p><span data-zh="在空白开发板上，将对应的 ">On a blank board, write the matching </span><code>.factory.bin</code><span data-zh=" 写入地址 0。普通的 "> at address 0. A normal </span><code>write-flash</code><span data-zh=" 只会擦除涉及的扇区。如需彻底重装，请先确认串口并执行 "> erases only the affected sectors. For a clean reinstall on a used board, run </span><code>esptool erase-flash</code><span data-zh="，这会清除全部配置。如需保留配置，请使用兼容版本的 OTA 更新。"> on the correct port first. This removes all settings. Use compatible OTA to keep them.</span></p>
     </details>
-    <h2>Finish setup</h2>
+    <h2 data-zh="接下来怎么做">Finish setup</h2>
     <ol>
-      <li>Select your board’s serial port. The installer detects C3 or S3 and selects the matching image. Confirm installation. Keep USB connected until it finishes.</li>
-      <li>Join <code>AuxSetup</code> on your phone and open <code>192.168.4.1</code>. First-time encryption is optional and permanently uses one eFuse key slot. If prompted to reuse a key, confirm only a slot you recognize. Stay on AuxSetup during reuse.</li>
-      <li>Choose home Wi-Fi, enter its password and tap <strong>Connect</strong>. Wait for the board’s IP address.</li>
-      <li>Tap <strong>Copy link and continue</strong>. On home Wi-Fi, open the link, sign in to Meiju, select ACs and save. If the link is lost, open <code>http://midea-aux-guard.local/setup</code>.</li>
+      <li data-zh="选择开发板的串口，网页会自动匹配 C3 或 S3 固件。在英文弹窗中选择 Install Midea Aux Guard，再点 Install 确认擦除并安装。请保持 USB 连接。">Select your board’s serial port. The installer detects C3 or S3 and selects the matching image. Confirm installation. Keep USB connected until it finishes.</li>
+      <li><span data-zh="用手机连接 ">Join </span><code>AuxSetup</code><span data-zh=" 热点并打开 "> on your phone and open </span><code>192.168.4.1</code><span data-zh="。可选的凭据加密会永久占用一个 eFuse 密钥槽。若要复用，请先确认该槽曾用于本控制器，并保持连接 AuxSetup。">. First-time encryption is optional and permanently uses one eFuse key slot. If prompted to reuse a key, confirm only a slot you recognize. Stay on AuxSetup during reuse.</span></li>
+      <li><span data-zh="选择家庭 Wi-Fi，输入密码并点击 ">Choose home Wi-Fi, enter its password and tap </span><strong data-zh="连接">Connect</strong><span data-zh="，等待控制器获取 IP 地址。">. Wait for the board’s IP address.</span></li>
+      <li><span data-zh="点击 ">Tap </span><strong data-zh="复制链接并继续">Copy link and continue</strong><span data-zh="。切回家庭 Wi-Fi 后打开该链接，登录美的美居，选择空调并保存。如链接丢失，请打开 ">. On home Wi-Fi, open the link, sign in to Meiju, select ACs and save. If the link is lost, open </span><code>http://midea-aux-guard.local/setup</code><span data-zh="。">.</span></li>
     </ol>
   </article>
   <footer>
-    <a href="https://github.com/xufan6/midea-aux-guard#three-steps-to-get-started">Setup guide</a>
+    <a href="https://github.com/xufan6/midea-aux-guard#three-steps-to-get-started" data-zh="英文配置指南">Setup guide</a>
     <a href="https://github.com/xufan6/midea-aux-guard/blob/main/README.zh-CN.md" lang="zh-CN">中文说明</a>
-    <a href="./esp-web-tools/LICENSE.txt">ESP Web Tools license</a>
+    <a href="./esp-web-tools/LICENSE.txt" data-zh="ESP Web Tools 许可证">ESP Web Tools license</a>
   </footer>
 </main>
+<script>
+/* i18n helpers */
+createI18n().apply();
+</script>
 </body>
 </html>

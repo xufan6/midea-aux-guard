@@ -48,7 +48,8 @@ def build_site(archive: bytes, site: Path):
     for name, data in files.items():
         (site / "firmware" / name).write_bytes(data)
     html = Path("web/index.html").read_text().replace("@TAG@", f"v{version}")
-    (site / "index.html").write_text(html)
+    helper = Path("main/i18n.js").read_text()
+    (site / "index.html").write_text(html.replace("/* i18n helpers */", helper))
     print(f"Staged the v{version} installer and update feed in {site}")
 
 

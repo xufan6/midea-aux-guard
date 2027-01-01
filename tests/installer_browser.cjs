@@ -6,7 +6,7 @@ const {chromium} = require('playwright');
 const base = 'http://localhost/midea-aux-guard/';
 const mime = {js:'text/javascript',html:'text/html',json:'application/json'};
 async function test(browser) {
-  const page = await browser.newPage({viewport:{width:820,height:980}});
+  const page = await browser.newPage({locale:'en-US',viewport:{width:820,height:980}});
   const errors=[];
   page.on('pageerror', e=>errors.push(e.message));
   page.setDefaultTimeout(9000);
@@ -61,6 +61,18 @@ async function test(browser) {
   await page.getByText('Install Midea Aux Guard',{exact:true}).click();
   await page.getByText(/All data on the device will be erased/).waitFor();
   assert.equal(await page.evaluate(()=>window.opens),1);
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'languages',{value:['zh-CN','en-US']});
+    Object.defineProperty(navigator,'language',{value:'zh-CN'});
+  });
+  await page.setViewportSize({width:320,height:740});
+  await page.reload();
+  assert.equal(await page.locator('html').getAttribute('lang'),'zh-CN');
+  assert.match(await page.innerText('aside'),/擦除|清空/);
+  assert.match(await page.innerText('button[slot=activate]'),/擦除|清空/);
+  assert.equal(await page.locator('esp-web-install-button').getAttribute('manifest'),'./firmware/manifest.json');
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.equal(await page.evaluate(()=>window.opens),0);
   assert.deepEqual(errors,[]);
   console.log('PASS Web Serial chooser, factory erase confirmation, responsive layout and all four C3/S3 image hashes');
 }

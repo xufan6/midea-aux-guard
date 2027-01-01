@@ -2,14 +2,16 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Midea Aux Guard</title>
+<title data-zh="状态 · Midea Aux Guard">Midea Aux Guard</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:light;--ink:#172e32;--dim:#516769;--accent:#08685b;--line:#dce5e3}
 body{margin:0;background:#f5f8f7;color:var(--ink);font:16px/1.55 system-ui,sans-serif;font-variant-numeric:tabular-nums}
 main{max-width:680px;margin:auto;padding:clamp(16px,5vw,38px) 18px 42px}
 header,.row{display:flex;align-items:center;gap:12px;justify-content:space-between}
-header{margin-bottom:28px}
+header{margin-bottom:28px;flex-wrap:wrap;gap:8px 12px}
+.actions{display:flex;align-items:center;gap:12px;margin-left:auto;flex-shrink:0}
+.lang{font-size:13px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;color:var(--dim);background:white;line-height:1.2}
 h1,h2,p{margin:0}h1{font-size:clamp(18px,5vw,21px)}h2{font-size:16px;margin:24px 0 10px}
 a,button{color:var(--accent);font:inherit;font-weight:600}
 button{background:transparent;border:0;cursor:pointer;padding:8px 0}
@@ -49,48 +51,254 @@ footer{margin-top:24px;text-align:center;font-size:13px;color:var(--dim)}
 #install,#send{padding:9px 14px;border-radius:10px;background:var(--accent);color:white}
 #manual{margin-top:10px;padding-top:12px;border-top:1px solid var(--line)}
 #manual small,#updateResult:not(:empty),#release:not(:empty){margin-top:8px}
-#manual input{display:block;width:100%;min-width:0;margin:14px 0;font:inherit;font-size:14px}
-#manual input::file-selector-button{padding:7px 10px}
+#picker{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:14px 0;font-size:14px}
+#picker label{position:relative;background:#e7f1ee;color:var(--accent);font-weight:600;border-radius:10px;padding:10px 14px}
+#picker label:focus-within{outline:2px solid var(--accent);outline-offset:3px}
+#picker label:has(:disabled){opacity:.55}
+#image{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+#filename{overflow-wrap:anywhere}
 #window{color:var(--ink);font-weight:600}
 [hidden]{display:none!important}
 </style>
 <main>
-  <header><h1>Midea Aux Guard</h1><button id="refresh" hidden>Refresh</button></header>
+  <header>
+    <h1>Midea Aux Guard</h1>
+    <div class="actions">
+      <button id="langSwitch" type="button" class="lang"></button>
+      <button id="refresh" type="button" hidden data-zh="刷新">Refresh</button>
+    </div>
+  </header>
   <p role="status" id="message">Connecting to the controller…</p>
   <div id="live" hidden>
     <div id="summary">
-      <div><span>ACs online</span><strong id="online"></strong></div>
-      <div><span>Chip temperature</span><strong id="temp"></strong></div>
+      <div><span data-zh="在线空调">ACs online</span><strong id="online"></strong></div>
+      <div><span data-zh="芯片温度">Chip temperature</span><strong id="temp"></strong></div>
     </div>
-    <p id="setup" hidden><a href="/setup">Connect your ACs with Meiju</a> · Setup window open</p>
-    <h2>Saved air conditioners</h2><section id="units"></section>
+    <p id="setup" hidden><a href="/setup" data-zh="通过美的美居添加空调">Connect your ACs with Meiju</a><span data-zh=" · 配置窗口已开启"> · Setup window open</span></p>
+    <h2 data-zh="已保存的空调">Saved air conditioners</h2><section id="units"></section>
     <p class="hint" id="notes"></p>
-    <h2>Controller</h2><section id="board"></section>
+    <h2 data-zh="控制器">Controller</h2><section id="board"></section>
     <section id="firmware" hidden>
-      <div class="row"><h2>Firmware updates</h2><button id="check">Check for updates</button></div>
+      <div class="row"><h2 data-zh="固件更新">Firmware updates</h2><button id="check" type="button" data-zh="检查更新">Check for updates</button></div>
       <div id="release" role="status"></div>
-      <button id="install" hidden>Install</button>
+      <button id="install" type="button" hidden data-zh="安装">Install</button>
       <details id="manual">
-        <summary>Upload an OTA file</summary>
+        <summary data-zh="手动上传 OTA 文件">Upload an OTA file</summary>
         <small id="window"></small>
-        <small>Any device on this LAN could upload while open. Custom firmware can read your Wi-Fi and AC credentials.</small>
-        <input aria-label="ESP32 OTA application" type="file" id="image" accept=".bin">
-        <button id="send" disabled>Upload and restart</button>
+        <small data-zh="开放期间，同一局域网内的任意设备均可上传固件。自定义固件可以读取您的 Wi-Fi 和空调凭据。">Any device on this LAN could upload while open. Custom firmware can read your Wi-Fi and AC credentials.</small>
+        <div id="picker">
+          <label><span data-zh="选择 OTA 文件">Choose OTA file</span>
+            <input type="file" id="image" accept=".bin" aria-describedby="filename"></label>
+          <span id="filename" dir="auto"></span>
+        </div>
+        <button id="send" type="button" disabled data-zh="上传并重启">Upload and restart</button>
       </details>
       <p role="status" id="updateResult"></p>
     </section>
     <details id="help">
-      <summary>Wi-Fi, updates and reset</summary>
-      <p>To add or refresh ACs, hold BOOT for 3 seconds, release, then open <a href="/setup">Meiju setup</a> within 10 minutes.</p>
-      <p>Official updates use HTTPS. For manual updates, choose a trusted OTA application for the same chip and tap BOOT once.</p>
-      <p>Hold BOOT for 10 seconds and release to erase Wi-Fi and AC profiles. Encryption stays enabled if already active.</p>
+      <summary data-zh="Wi-Fi、更新与重置">Wi-Fi, updates and reset</summary>
+      <p><span data-zh="如需添加或刷新空调，请按住 BOOT 键 3 秒后松开，并在 10 分钟内打开 ">To add or refresh ACs, hold BOOT for 3 seconds, release, then open </span><a href="/setup" data-zh="美的美居配置">Meiju setup</a><span data-zh="。"> within 10 minutes.</span></p>
+      <p data-zh="官方更新通过 HTTPS 获取。手动更新时，请选择与芯片型号匹配的可信 .ota.bin 文件，再短按一次 BOOT。">Official updates use HTTPS. For manual updates, choose a trusted OTA application for the same chip and tap BOOT once.</p>
+      <p data-zh="按住 BOOT 10 秒后松开，清除 Wi-Fi 和空调配置。已启用的加密会保留。">Hold BOOT for 10 seconds and release to erase Wi-Fi and AC profiles. Encryption stays enabled if already active.</p>
     </details>
     <footer id="version"></footer>
   </div>
 </main>
 <script>
+/* i18n helpers */
+const I18N = {
+  en: {
+    connecting: 'Connecting to the controller…',
+    loadFailed: 'Could not read status. Check the network and refresh.',
+    staleStatus: 'Showing the last known status. Check the connection and refresh.',
+    unavailable: 'Unavailable',
+    status_online: 'Online',
+    status_offline: 'Offline',
+    status_pending: 'Missing credentials',
+    today: 'Today',
+    off: 'Off',
+    on: 'On',
+    modes: ['','Auto','Cool','Dry','Heat','Fan only'],
+    auxHeatSetting: 'Aux heat setting',
+    enabled: 'Enabled',
+    disabled: 'Disabled',
+    indoorTemp: 'Indoor temperature',
+    fanSwing: 'Fan / swing',
+    auto: 'Auto',
+    swings: ['Off','Vertical','Horizontal','Both'],
+    timer_on: 'Power on timer',
+    timer_off: 'Power off timer',
+    minutes: m => m + ' min',
+    lastResponse: 'Last response',
+    activitySinceBoot: 'Activity since boot',
+    lastPowerOn: 'Last power on',
+    lastPowerOff: 'Last power off',
+    setpointChange: 'Setpoint change',
+    auxOffByBoard: 'Aux heat off by board',
+    confirmedShutoffs: 'Confirmed shutoffs',
+    noAcsSaved: 'No ACs saved',
+    setupInProgress: 'Setup in progress',
+    openSetup: 'Open setup',
+    noteExpand: 'Expand an AC for details. Times show when the board observed a change. A dash means no record since boot.',
+    noteUnnamed: 'To sync device names, reopen setup and sign in to Meiju.',
+    noteEmpty: 'Hold BOOT for 3 seconds, release and open Meiju setup on this page.',
+    noteOffline: 'Offline ACs are retried automatically when reachable on this Wi-Fi.',
+    notePending: 'For missing credentials, reopen setup and sign in to the Meiju account linked to the AC.',
+    noteJoin: ' ',
+    firmware: 'Firmware',
+    runtime: 'Runtime',
+    credStorage: 'Credential storage',
+    encryptedSlot: s => 'Encrypted · KEY' + s,
+    plaintextFlash: 'Plaintext in flash',
+    uptime: 'Uptime',
+    uptimeVal: s => {
+      const m = Math.floor(Number(s) / 60);
+      return m < 1 ? s + ' s' : (m >= 60 ? Math.floor(m / 60) + ' h ' : '') + m % 60 + ' min';
+    },
+    wifiSignal: 'Wi-Fi signal',
+    cpuRange: 'CPU range',
+    autoLightSleep: 'Auto light sleep',
+    freeHeap: 'Free internal heap',
+    acPolling: 'AC status polling',
+    secondsVal: s => s + ' s',
+    confirmedBoardShutoffs: 'Confirmed aux heat shutoffs since boot',
+    footerVersion: (v, ip) => 'Firmware v' + v + ' · ' + ip,
+    winWaitBoot: 'Wait for startup confirmation before pressing BOOT.',
+    winOpen: (m, s) => 'One upload open · ' + m + ':' + s + ' left',
+    winLocked: 'Locked · Tap and release BOOT to allow one upload for 10 minutes.',
+    installVer: v => 'Install v' + v,
+    relWaitBoot: 'Waiting for startup confirmation…',
+    rel_idle: '',
+    rel_current: 'No newer release found.',
+    rel_available: v => 'Version ' + v + ' is available.',
+    rel_checking: 'Checking for updates…',
+    rel_invalid: 'Release details do not match this controller.',
+    rel_failed: 'Update failed. Check the connection and try again.',
+    rel_rejected: 'Image rejected. Tap BOOT before retrying.',
+    rel_installing: p => 'Installing… ' + p + '%',
+    rel_uploading: p => 'Receiving… ' + p + '%',
+    updRefused: 'Request refused. Check for updates again.',
+    updInterrupted: 'Update interrupted. Check controller status.',
+    updChecking: 'Checking for a newer release…',
+    updCheckTimeout: 'Check timed out. Try again later.',
+    updChipMismatch: 'A different chip responded. Check the controller address.',
+    updRollback: 'The original partition is running. The update did not start or was rolled back.',
+    updPrevRunning: 'Update failed. The previous firmware is still running.',
+    updDiffBuild: 'The controller returned a different build. Check the running version.',
+    updProfileMismatch: 'Firmware changed. Check the saved Wi-Fi and AC profiles.',
+    updValidating: (v, slot) => 'Running v' + v + ' on ' + slot + '. Waiting for boot validation…',
+    updConfirmed: (v, slot) => 'Confirmed v' + v + ' on ' + slot + '. Saved profile counts match.',
+    updVerifyTimeout: 'Could not verify the new partition. Check Status before retrying.',
+    confirmInstall: v => 'Install v' + v + ' and restart? Keep power connected.',
+    updInstallingOfficial: 'Installing official firmware…',
+    updNeedChip: 'Refresh Status to identify the controller.',
+    updBadFile: chip => 'Select an ' + chip + ' OTA application (.ota.bin), not a factory image.',
+    confirmUpload: 'Install this file and restart? Only use firmware you trust.',
+    updUploading: 'Uploading… Keep power connected.',
+    updUploadFailed: 'Upload refused or interrupted. Check the file and tap BOOT to retry.',
+    updRestarting: 'Restarting. Waiting for the controller…'
+  },
+  zh: {
+    connecting: '正在连接控制器…',
+    loadFailed: '无法读取状态，请检查网络后刷新。',
+    staleStatus: '当前显示上次已知状态，请检查连接后刷新。',
+    unavailable: '不可用',
+    status_online: '在线',
+    status_offline: '离线',
+    status_pending: '缺少凭据',
+    today: '今天',
+    off: '关机',
+    on: '开机',
+    modes: ['','自动','制冷','除湿','制热','送风'],
+    auxHeatSetting: '电辅热设置',
+    enabled: '已开启',
+    disabled: '已关闭',
+    indoorTemp: '室内温度',
+    fanSwing: '风速 / 摆风',
+    auto: '自动',
+    swings: ['关','上下','左右','上下左右'],
+    timer_on: '定时开机',
+    timer_off: '定时关机',
+    minutes: m => m + ' 分钟',
+    lastResponse: '上次响应',
+    activitySinceBoot: '控制器启动后的记录',
+    lastPowerOn: '最近开机',
+    lastPowerOff: '最近关机',
+    setpointChange: '设定温度变更',
+    auxOffByBoard: '上次自动关闭电辅热',
+    confirmedShutoffs: '确认关闭电辅热次数',
+    noAcsSaved: '尚未保存空调',
+    setupInProgress: '正在配置',
+    openSetup: '开启配网',
+    noteExpand: '点开空调查看详情。时间以控制器检测到变化为准，“—”表示本次启动后暂无记录。',
+    noteUnnamed: '如需同步设备名称，请重新进入配置并登录美的美居。',
+    noteEmpty: '按住 BOOT 键 3 秒后松开，再从此页面打开美的美居配置。',
+    noteOffline: '空调回到同一局域网后，控制器会自动重连。',
+    notePending: '如提示缺少凭据，请重新进入配置并登录绑定该空调的美居账号。',
+    noteJoin: '',
+    firmware: '固件',
+    runtime: '运行环境',
+    credStorage: '凭据存储',
+    encryptedSlot: s => '已加密 · KEY' + s,
+    plaintextFlash: '明文保存在闪存中',
+    uptime: '运行时长',
+    uptimeVal: s => {
+      const m = Math.floor(Number(s) / 60);
+      return m < 1 ? s + ' 秒' : (m >= 60 ? Math.floor(m / 60) + ' 小时 ' : '') + m % 60 + ' 分钟';
+    },
+    wifiSignal: 'Wi-Fi 信号',
+    cpuRange: 'CPU 频率范围',
+    autoLightSleep: '自动浅休眠',
+    freeHeap: '可用内部堆内存',
+    acPolling: '空调状态轮询',
+    secondsVal: s => s + ' 秒',
+    confirmedBoardShutoffs: '本次运行确认关闭电辅热次数',
+    footerVersion: (v, ip) => '固件 v' + v + ' · ' + ip,
+    winWaitBoot: '请等待启动确认完成，再按 BOOT 键。',
+    winOpen: (m, s) => '已开放单次上传 · 剩余 ' + m + ':' + s,
+    winLocked: '已锁定 · 短按并松开 BOOT 键，开放 10 分钟内的单次上传。',
+    installVer: v => '安装 v' + v,
+    relWaitBoot: '正在等待启动确认…',
+    rel_idle: '',
+    rel_current: '当前已是最新版本。',
+    rel_available: v => '发现新版本 ' + v + '。',
+    rel_checking: '正在检查更新…',
+    rel_invalid: '发布信息与当前控制器不匹配。',
+    rel_failed: '更新失败，请检查网络后重试。',
+    rel_rejected: '固件被拒绝，请先短按 BOOT 键再重试。',
+    rel_installing: p => '正在安装… ' + p + '%',
+    rel_uploading: p => '正在接收… ' + p + '%',
+    updRefused: '请求被拒绝，请重新检查更新。',
+    updInterrupted: '更新已中断，请检查控制器状态。',
+    updChecking: '正在检查新版本…',
+    updCheckTimeout: '检查超时，请稍后再试。',
+    updChipMismatch: '响应的芯片型号不一致，请检查控制器地址。',
+    updRollback: '仍在原分区运行。更新未启动或已回滚。',
+    updPrevRunning: '更新失败，当前仍运行旧版固件。',
+    updDiffBuild: '控制器返回了不同的构建版本，请检查当前运行版本。',
+    updProfileMismatch: '固件已变更，请检查已保存的 Wi-Fi 和空调配置。',
+    updValidating: (v, slot) => '已在 ' + slot + ' 运行 v' + v + '，正在等待启动验证…',
+    updConfirmed: (v, slot) => '已确认在 ' + slot + ' 运行 v' + v + '，已保存的配置数量一致。',
+    updVerifyTimeout: '无法验证新分区，请先检查状态再重试。',
+    confirmInstall: v => '确认安装 v' + v + ' 并重启？过程中请保持供电。',
+    updInstallingOfficial: '正在安装官方固件…',
+    updNeedChip: '请先刷新状态以识别控制器型号。',
+    updBadFile: chip => '请选择适用于 ' + chip + ' 的 OTA 固件（.ota.bin），不要选择工厂镜像。',
+    confirmUpload: '确认安装此文件并重启？请仅使用您信任的固件。',
+    updUploading: '正在上传… 请保持供电。',
+    updUploadFailed: '上传被拒绝或中断，请检查文件并短按 BOOT 键后重试。',
+    updRestarting: '正在重启，等待控制器恢复连接…'
+  }
+};
+let lastState = null, lastNow = null, statusMsgKey = 'connecting';
+const i18n = createI18n(I18N, () => {
+  el('message').textContent = statusMsgKey ? t(statusMsgKey) : '';
+  if (lastState) renderState(lastState, lastNow, false);
+  rerenderUpdate();
+});
+const t = i18n.t;
 const el = id => document.getElementById(id);
-const message = value => { el('message').textContent = value; };
+const message = key => { statusMsgKey = key; el('message').textContent = key ? t(key) : ''; };
 function row(parent, name, value, style='') {
   const div = document.createElement('div');
   div.className = 'row';
@@ -109,15 +317,15 @@ function renderAC(unit, state, title, opened, boot, today) {
   const {key, status} = unit;
   const field = name => state[key + '_' + name];
   const live = status === 'online';
-  const labels = {online:'Online',offline:'Offline',pending:'Missing credentials'};
+  const statusText = t('status_' + status) || status;
   if (field('seen_s') === undefined) {
-    row('units', title, labels[status], live ? 'ok' : 'pending');
+    row('units', title, statusText, live ? 'ok' : 'pending');
     return;
   }
   const time = name => {
     const date = new Date(boot + Number(field(name)) * 1000);
     if (!Number.isFinite(date.getTime())) return '—';
-    const day = date.toDateString() === today ? 'Today' : date.toLocaleDateString();
+    const day = date.toDateString() === today ? t('today') : date.toLocaleDateString(i18n.lang === 'zh' ? 'zh-CN' : 'en');
     return day + ' ' + date.toTimeString().slice(0,8);
   };
   const degrees = value => Number(value) + '°C';
@@ -130,14 +338,14 @@ function renderAC(unit, state, title, opened, boot, today) {
   name.textContent = title;
   const badge = document.createElement('span');
   badge.className = live ? 'ok' : 'pending';
-  badge.textContent = labels[status];
+  badge.textContent = statusText;
   summary.append(name, badge);
   const on = field('power') === '1';
   const mode = Number(field('mode'));
   if (live) {
     const current = document.createElement('small');
-    const modeName = ['','Auto','Cool','Dry','Heat','Fan only'][mode] || 'On';
-    current.textContent = !on ? 'Off' : modeName + (mode >= 1 && mode <= 4 ? ' · ' + degrees(field('target_c')) : '');
+    const modeName = t('modes')[mode] || t('on');
+    current.textContent = !on ? t('off') : modeName + (mode >= 1 && mode <= 4 ? ' · ' + degrees(field('target_c')) : '');
     summary.append(current);
   }
   details.append(summary);
@@ -145,32 +353,32 @@ function renderAC(unit, state, title, opened, boot, today) {
   if (live) {
     if (on && mode === 4) {
       const enabled = field('aux_heating') === '1';
-      add('Aux heat setting', enabled ? 'Enabled' : 'Disabled', enabled ? 'pending' : 'ok');
+      add(t('auxHeatSetting'), enabled ? t('enabled') : t('disabled'), enabled ? 'pending' : 'ok');
     }
-    if (field('room_c') !== undefined) add('Indoor temperature', degrees(field('room_c')));
+    if (field('room_c') !== undefined) add(t('indoorTemp'), degrees(field('room_c')));
     if (on) {
       const fan = Number(field('fan'));
       const swing = Number(field('swing'));
-      const direction = ['Off','Vertical','Horizontal','Both'][(swing & 12 ? 1 : 0) + (swing & 3 ? 2 : 0)];
-      const speed = fan === 102 ? 'Auto' : fan > 0 && fan <= 100 ? fan + '%' : '—';
-      add('Fan / swing', speed + ' · ' + direction);
+      const direction = t('swings')[(swing & 12 ? 1 : 0) + (swing & 3 ? 2 : 0)];
+      const speed = fan === 102 ? t('auto') : fan > 0 && fan <= 100 ? fan + '%' : '—';
+      add(t('fanSwing'), speed + ' · ' + direction);
     }
     for (const kind of ['on','off']) {
       const minutes = field('timer_' + kind + '_min');
-      if (minutes !== undefined) add('Power ' + kind + ' timer', minutes + ' min');
+      if (minutes !== undefined) add(t('timer_' + kind), t('minutes', minutes));
     }
   }
-  add('Last response', time('seen_s'));
+  add(t('lastResponse'), time('seen_s'));
   const heading = document.createElement('h3');
-  heading.textContent = 'Activity since boot';
+  heading.textContent = t('activitySinceBoot');
   details.append(heading);
-  add('Last power on', time('last_on_s'));
-  add('Last power off', time('last_off_s'));
+  add(t('lastPowerOn'), time('last_on_s'));
+  add(t('lastPowerOff'), time('last_off_s'));
   const change = field('last_temp_s') === undefined ? '—' :
     degrees(field('temp_from_c')) + ' → ' + degrees(field('temp_to_c')) + '\n' + time('last_temp_s');
-  add('Setpoint change', change);
-  add('Aux heat off by board', time('last_aux_off_s'), field('last_aux_off_s') ? 'ok' : '');
-  add('Confirmed shutoffs', field('aux_off'));
+  add(t('setpointChange'), change);
+  add(t('auxOffByBoard'), time('last_aux_off_s'), field('last_aux_off_s') ? 'ok' : '');
+  add(t('confirmedShutoffs'), field('aux_off'));
   el('units').append(details);
 }
 
@@ -190,6 +398,55 @@ async function readStatus() {
   } finally { clearTimeout(timeout); }
 }
 
+function renderState(state, now, fromFetch = true) {
+  el('live').hidden = false;
+  el('refresh').hidden = false;
+  el('online').textContent = state.online + ' / ' + state.devices;
+  el('temp').textContent = isFinite(Number(state.chip_temp_c)) ? state.chip_temp_c + ' °C' : t('unavailable');
+  const opened = new Set([...document.querySelectorAll('#units details[open]')].map(item => item.id));
+  const today = now.toDateString();
+  const boot = now.getTime() - Number(state.uptime_s) * 1000;
+  el('units').replaceChildren();
+  const inSetup=Number(state.setup_step)>0;
+  el('setup').hidden=!inSetup;
+  const notes=[];
+  const units=Array.from({length:Number(state.devices)},(_,index)=>{
+    const key='ac'+(index+1);
+    const [model,suffix,status]=state[key].split(',');
+    const parts=[label(state[key+'_room']),label(state[key+'_name'])].filter(Boolean);
+    const name=[...new Set(parts)].join(' · ')||model;
+    return {key,name,suffix,status,unnamed:!parts.length};
+  });
+  for(const unit of units){
+    const ambiguous=unit.unnamed||units.some(other=>other!==unit&&other.name===unit.name);
+    renderAC(unit, state, unit.name+(ambiguous?' · '+unit.suffix:''), opened, boot, today);
+  }
+  if (units.some(unit => state[unit.key+'_seen_s'] !== undefined)) notes.push(t('noteExpand'));
+  if(units.some(unit=>unit.unnamed))notes.push(t('noteUnnamed'));
+  if (state.devices === '0') row('units',t('noAcsSaved'),inSetup?t('setupInProgress'):t('openSetup'));
+  if (!inSetup && state.devices==='0') notes.push(t('noteEmpty'));
+  if (!inSetup && Object.values(state).some(v=>v.endsWith(',offline'))) notes.push(t('noteOffline'));
+  if (Object.values(state).some(v=>v.endsWith(',pending'))) notes.push(t('notePending'));
+  el('notes').textContent=notes.join(t('noteJoin'));
+  el('notes').hidden=!notes.length;
+  el('board').replaceChildren();
+  row('board',t('firmware'),'v'+state.version+' · '+state.slot);
+  row('board',t('runtime'),'ESPHome · '+state.chip);
+  if (fromFetch) renderUpdate(state);
+  const storage = state.storage === 'encrypted' && /^[0-5]$/.test(state.storage_slot)
+    ? t('encryptedSlot', state.storage_slot)
+    : state.storage === 'plain' ? t('plaintextFlash') : t('unavailable');
+  row('board',t('credStorage'),storage);
+  row('board',t('uptime'),t('uptimeVal',state.uptime_s));
+  row('board',t('wifiSignal'),isFinite(Number(state.wifi_rssi_dbm)) ? state.wifi_rssi_dbm+' dBm' : t('unavailable'));
+  row('board',t('cpuRange'),state.cpu_min_mhz+'–'+state.cpu_max_mhz+' MHz');
+  row('board',t('autoLightSleep'),state.auto_light_sleep==='1' ? t('enabled') : t('disabled'));
+  row('board',t('freeHeap'), Math.round(Number(state.heap_internal_free_bytes)/1024)+' KiB');
+  row('board',t('acPolling'),t('secondsVal',state.poll_s));
+  row('board',t('confirmedBoardShutoffs'),state.aux_off);
+  el('version').textContent = t('footerVersion',state.version,state.ip);
+}
+
 async function refresh() {
   if(loading||document.hidden)return;
   clearTimeout(timerId);
@@ -200,62 +457,13 @@ async function refresh() {
     const state = await readStatus();
     if(Number(state.uptime_s)<30)delay=5000;
     message('');
-    el('live').hidden = false;
-    el('refresh').hidden = false;
-    el('online').textContent = state.online + ' / ' + state.devices;
-    el('temp').textContent = isFinite(Number(state.chip_temp_c)) ? state.chip_temp_c + ' °C' : 'Unavailable';
-    const opened = new Set([...document.querySelectorAll('#units details[open]')].map(item => item.id));
-    const now = new Date();
-    const today = now.toDateString();
-    const boot = now.getTime() - Number(state.uptime_s) * 1000;
-    el('units').replaceChildren();
-    const inSetup=Number(state.setup_step)>0;
-    el('setup').hidden=!inSetup;
-    const notes=[];
-    const units=Array.from({length:Number(state.devices)},(_,index)=>{
-      const key='ac'+(index+1);
-      const [model,suffix,status]=state[key].split(',');
-      const parts=[label(state[key+'_room']),label(state[key+'_name'])].filter(Boolean);
-      const name=[...new Set(parts)].join(' · ')||model;
-      return {key,name,suffix,status,unnamed:!parts.length};
-    });
-    for(const unit of units){
-      const ambiguous=unit.unnamed||units.some(other=>other!==unit&&other.name===unit.name);
-      renderAC(unit, state, unit.name+(ambiguous?' · '+unit.suffix:''), opened, boot, today);
-    }
-    if (units.some(unit => state[unit.key+'_seen_s'] !== undefined))
-      notes.push('Expand an AC for details. Times show when the board observed a change. A dash means no record since boot.');
-    if(units.some(unit=>unit.unnamed))notes.push('To sync device names, reopen setup and sign in to Meiju.');
-    if (state.devices === '0') row('units','No ACs saved',inSetup?'Setup in progress':'Open setup');
-    if (!inSetup && state.devices==='0') notes.push('Hold BOOT for 3 seconds, release and open Meiju setup on this page.');
-    if (!inSetup && Object.values(state).some(v=>v.endsWith(',offline')))
-      notes.push('Offline ACs are retried automatically when reachable on this Wi-Fi.');
-    if (Object.values(state).some(v=>v.endsWith(',pending')))
-      notes.push('For missing credentials, reopen setup and sign in to the Meiju account linked to the AC.');
-    el('notes').textContent=notes.join(' ');
-    el('notes').hidden=!notes.length;
-    el('board').replaceChildren();
-    row('board','Firmware','v'+state.version+' · '+state.slot);
-    row('board','Runtime','ESPHome · '+state.chip);
-    renderUpdate(state);
+    lastState = state;
+    lastNow = new Date();
+    renderState(state, lastNow, true);
     if(state.boot_ready==='0'||el('manual').open||['checking','installing','uploading'].includes(state.updates))delay=2000;
-    const storage = state.storage === 'encrypted' && /^[0-5]$/.test(state.storage_slot)
-      ? 'Encrypted · KEY' + state.storage_slot
-      : state.storage === 'plain' ? 'Plaintext in flash' : 'Unavailable';
-    row('board','Credential storage',storage);
-    const mins = Math.floor(Number(state.uptime_s)/60);
-    row('board','Uptime', mins < 1 ? state.uptime_s+' s' : (mins>=60?Math.floor(mins/60)+' h ':'')+mins%60+' min');
-    row('board','Wi-Fi signal',isFinite(Number(state.wifi_rssi_dbm)) ? state.wifi_rssi_dbm+' dBm' : 'Unavailable');
-    row('board','CPU range',state.cpu_min_mhz+'–'+state.cpu_max_mhz+' MHz');
-    row('board','Auto light sleep',state.auto_light_sleep==='1' ? 'Enabled' : 'Disabled');
-    row('board','Free internal heap', Math.round(Number(state.heap_internal_free_bytes)/1024)+' KiB');
-    row('board','AC status polling',state.poll_s+' s');
-    row('board','Confirmed aux heat shutoffs since boot',state.aux_off);
-    el('version').textContent = 'Firmware v'+state.version+' · '+state.ip;
   } catch {
     el('refresh').hidden = false;
-    message(el('live').hidden ? 'Could not read status. Check the network and refresh.' :
-      'Showing the last known status. Check the connection and refresh.');
+    message(el('live').hidden ? 'loadFailed' : 'staleStatus');
   } finally {
     loading = false;
     el('refresh').disabled = false;
@@ -263,6 +471,7 @@ async function refresh() {
   }
 }
 /* update controls */
+i18n.apply();
 el('refresh').onclick = refresh;
 document.addEventListener('visibilitychange',()=>{
   clearTimeout(timerId);

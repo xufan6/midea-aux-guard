@@ -111,11 +111,11 @@ def add_dashboard():
     esp32.add_idf_sdkconfig_option("CONFIG_MBEDTLS_HAVE_TIME_DATE", True)
     cg.add_define("USE_AUX_GUARD_DASHBOARD")
     root = Path(__file__).resolve().parents[2] / "main"
-    for page in ("join.html", "enroll.html", "status.html"):
+    for page in ("join.html.gz", "enroll.html.gz", "status.html.gz"):
         if not (root / page).is_file():
             raise cv.Invalid("Run python tools/prepare_web.py before compiling the dashboard.")
         esp32.add_extra_build_file(page, root / page)
-        esp32.add_src_cmake(f'target_add_binary_data(${{COMPONENT_LIB}} "${{PROJECT_DIR}}/{page}" TEXT)')
+        esp32.add_src_cmake(f'target_add_binary_data(${{COMPONENT_LIB}} "${{PROJECT_DIR}}/{page}" BINARY)')
 
 
 async def to_code(config):

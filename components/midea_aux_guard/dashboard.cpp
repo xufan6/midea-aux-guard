@@ -443,14 +443,16 @@ bool on_station(httpd_req_t *req) {
     return host == std::string(ip) || host == std::string(ip) + ":80" || host == domain || host == domain + ":80";
 }
 
-void page(httpd_req_t *req, const char *body) {
+void page(httpd_req_t *req, const char *start, const char *end) {
     httpd_resp_set_type(req, "text/html; charset=utf-8");
+    httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     httpd_resp_set_hdr(req, "Referrer-Policy", "no-referrer");
     httpd_resp_set_hdr(req, "Content-Security-Policy",
         "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
         "frame-ancestors 'none'; form-action 'none'; base-uri 'none'; connect-src 'self'");
-    httpd_resp_sendstr(req, body);
+    const auto size = reinterpret_cast<uintptr_t>(end) - reinterpret_cast<uintptr_t>(start);
+    httpd_resp_send(req, start, size);
 }
 
 class Dashboard final : public AsyncWebHandler {
@@ -478,9 +480,12 @@ class Dashboard final : public AsyncWebHandler {
         const bool ap = on_ap(req);
         if (!ap && !on_station(req)) return request->send(403);
         if (request->method() == HTTP_GET) {
-            extern const char join_html[] asm("_binary_join_html_start");
-            extern const char status_html[] asm("_binary_status_html_start");
-            extern const char enroll_html[] asm("_binary_enroll_html_start");
+            extern const char join_html_gz_start[] asm("_binary_join_html_gz_start");
+            extern const char join_html_gz_end[] asm("_binary_join_html_gz_end");
+            extern const char status_html_gz_start[] asm("_binary_status_html_gz_start");
+            extern const char status_html_gz_end[] asm("_binary_status_html_gz_end");
+            extern const char enroll_html_gz_start[] asm("_binary_enroll_html_gz_start");
+            extern const char enroll_html_gz_end[] asm("_binary_enroll_html_gz_end");
             if (ap) {
                 if (path == "/startup") {
                     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
@@ -523,14 +528,14 @@ class Dashboard final : public AsyncWebHandler {
                     httpd_resp_sendstr(req, "");
                     return;
                 }
-                return page(req, join_html);
+                return page(req, join_html_gz_start, join_html_gz_end);
             }
             if (path == "/status") {
                 local_status(req);
                 return;
             }
-            if (path == "/setup" && enrollment_open()) return page(req, enroll_html);
-            if (path == "/" || path == "/setup") return page(req, status_html);
+            if (path == "/setup" && enrollment_open()) return page(req, enroll_html_gz_start, enroll_html_gz_end);
+            if (path == "/" || path == "/setup") return page(req, status_html_gz_start, status_html_gz_end);
             return request->send(404);
         }
         std::string body;

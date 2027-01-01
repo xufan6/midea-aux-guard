@@ -1,65 +1,73 @@
 // Only the controller selects the release URL. No secrets or upload grants in the browser.
-let current, busy=false, expires=0, fileBuild='', fileValid=false;
+let current, busy=false, expires=0, fileBuild='', fileValid=false, lastNotice=null;
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-const notice=(text,bad=false)=>{
-  el('updateResult').textContent=text;
+const notice=(key,args=[],bad=false)=>{
+  lastNotice=key?{key,args,bad}:null;
+  el('updateResult').textContent=key?t(key,...args):'';
   el('updateResult').className=bad?'pending':'ok';
 };
+function rerenderUpdate(){
+  if(lastNotice){
+    el('updateResult').textContent=t(lastNotice.key,...lastNotice.args);
+    el('updateResult').className=lastNotice.bad?'pending':'ok';
+  }
+  if(current)renderUpdate(current,false);
+}
 function renderWindow(){
   const seconds=Math.max(0,Math.ceil((expires-performance.now())/1000));
   if(current?.boot_ready==='0'){
-    el('window').textContent='Wait for startup confirmation before pressing BOOT.';
+    el('window').textContent=t('winWaitBoot');
     el('send').disabled=true;
     return;
   }
   const open=seconds>0;
-  el('window').textContent=open?'One upload open · '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' left':
-    'Locked · Tap and release BOOT to allow one upload for 10 minutes.';
+  el('window').textContent=open?t('winOpen',Math.floor(seconds/60),String(seconds%60).padStart(2,'0')):t('winLocked');
   el('send').disabled=busy||!open||!fileValid||['checking','uploading','installing'].includes(current?.updates);
 }
-function renderUpdate(s){
+function renderUpdate(s,fromFetch=true){
   if(current && current.chip!==s.chip){
-    fileValid=false;el('image').value='';
+    clearImage();
   }
   current=s;
   if(!s.updates)return;
   el('firmware').hidden=false;
-  expires=performance.now()+Number(s.upload_s||0)*1000;
+  if(fromFetch)expires=performance.now()+Number(s.upload_s||0)*1000;
   renderWindow();
   const running=s.boot_ready==='0'||['installing','uploading','checking'].includes(s.updates);
   el('check').disabled=busy||running;
   el('install').hidden=s.updates!=='available';
   el('install').disabled=busy;
-  el('install').textContent='Install v'+s.latest;
+  el('install').textContent=t('installVer',s.latest);
   el('image').disabled=busy||running;
   if(!busy){
-    const text={idle:'',current:'No newer release found.',available:'Version '+s.latest+' is available.',
-      checking:'Checking for updates…',invalid:'Release details do not match this controller.',
-      failed:'Update failed. Check the connection and try again.',rejected:'Image rejected. Tap BOOT before retrying.',
-      installing:'Installing… '+s.update_pct+'%',uploading:'Receiving… '+s.update_pct+'%'};
-    el('release').textContent=s.boot_ready==='0'?'Waiting for startup confirmation…':text[s.updates]||'';
+    const relKey='rel_'+s.updates;
+    const arg=s.updates==='available'?s.latest:(s.updates==='installing'||s.updates==='uploading'?s.update_pct:undefined);
+    el('release').textContent=s.boot_ready==='0'?t('relWaitBoot'):(arg!==undefined?t(relKey,arg):t(relKey));
   }
 }
 async function updateRequest(action,value){
   const r=await fetch('/firmware/'+action,{method:'POST',headers:{'Content-Type':'application/octet-stream','X-Aux-Guard':'update'},
     body:value,credentials:'omit',cache:'no-store',redirect:'error'});
-  if(!r.ok||await r.text()!=='OK')throw Error('Request refused. Check for updates again.');
+  if(!r.ok||await r.text()!=='OK')throw new I18nError('updRefused');
 }
 async function runAction(fn){
   if(busy)return;
-  busy=true;renderUpdate(current);notice('');el('release').textContent='';
-  try{await fn();}catch(e){notice(e.message||'Update interrupted. Check controller status.',true);}
-  finally{busy=false;renderUpdate(current);refresh();}
+  busy=true;renderUpdate(current,false);notice('');el('release').textContent='';
+  try{await fn();}catch(e){
+    if(e?.i18nKey)notice(e.i18nKey,e.i18nArgs,true);
+    else notice('updInterrupted',[],true);
+  }
+  finally{busy=false;renderUpdate(current,false);refresh();}
 }
 el('check').onclick=()=>runAction(async()=>{
-  notice('Checking for a newer release…');
+  notice('updChecking');
   await updateRequest('check',String(Math.floor(Date.now()/1000)));
   for(let i=0;i<40;i++){
     await wait(1000);
     const s=await readStatus();renderUpdate(s);
     if(s.updates!=='checking'){notice('');return;}
   }
-  throw Error('Check timed out. Try again later.');
+  throw new I18nError('updCheckTimeout');
 });
 async function confirmBoot(before,build,version){
   for(let i=0;i<100;i++){
@@ -67,58 +75,64 @@ async function confirmBoot(before,build,version){
     let s;
     try{s=await readStatus();}catch{continue;}
     renderUpdate(s);
-    if(s.chip!==before.chip)throw Error('A different chip responded. Check the controller address.');
+    if(s.chip!==before.chip)throw new I18nError('updChipMismatch');
     if(s.slot===before.slot){
-      if(s.updates==='idle')throw Error('The original partition is running. The update did not start or was rolled back.');
-      if(['failed','rejected'].includes(s.updates))throw Error('Update failed. The previous firmware is still running.');
-      if(s.updates==='installing')notice('Installing… '+s.update_pct+'%');
+      if(s.updates==='idle')throw new I18nError('updRollback');
+      if(['failed','rejected'].includes(s.updates))throw new I18nError('updPrevRunning');
+      if(s.updates==='installing')notice('rel_installing',[s.update_pct]);
       continue;
     }
     if((build&&s.build!==build)||(version&&s.version!==version))
-      throw Error('The controller returned a different build. Check the running version.');
+      throw new I18nError('updDiffBuild');
     if(s.devices!==before.devices||s.wifi!==before.wifi||s.pairs!==before.pairs)
-      throw Error('Firmware changed. Check the saved Wi-Fi and AC profiles.');
-    if(s.boot_ready!=='1'){notice('Running v'+s.version+' on '+s.slot+'. Waiting for boot validation…');continue;}
-    notice('Confirmed v'+s.version+' on '+s.slot+'. Saved profile counts match.');
-    el('image').value='';fileValid=false;
+      throw new I18nError('updProfileMismatch');
+    if(s.boot_ready!=='1'){notice('updValidating',[s.version,s.slot]);continue;}
+    notice('updConfirmed',[s.version,s.slot]);
+    clearImage();
     return;
   }
-  throw Error('Could not verify the new partition. Check Status before retrying.');
+  throw new I18nError('updVerifyTimeout');
 }
 el('install').onclick=()=>{
   const before=current;
-  if(before.updates!=='available'||!confirm('Install v'+before.latest+' and restart? Keep power connected.'))return;
+  if(before.updates!=='available'||!confirm(t('confirmInstall',before.latest)))return;
   runAction(async()=>{
-    notice('Installing official firmware…');
+    notice('updInstallingOfficial');
     await updateRequest('install',before.latest);
     await confirmBoot(before,null,before.latest);
   });
 };
+function clearImage(){
+  el('image').value='';
+  el('filename').textContent='';
+  fileValid=false;
+}
 el('image').onchange=async()=>{
   fileValid=false;renderWindow();notice('');
   const file=el('image').files[0];
   if(!file)return;
+  el('filename').textContent=file?.name||'';
   const chip=current?.chip;
   const chipId={'ESP32-C3':5,'ESP32-S3':9}[chip];
-  if(!chipId){notice('Refresh Status to identify the controller.',true);return;}
+  if(!chipId){notice('updNeedChip',[],true);return;}
   const bytes=new Uint8Array(await file.slice(0,192).arrayBuffer());
   if(el('image').files[0]!==file)return;
   if(file.size<320||file.size>0x1e0000||file.size%16||bytes[0]!==0xe9||bytes[12]!==chipId||bytes[13]!==0||
      bytes[23]!==1||new DataView(bytes.buffer).getUint32(32,true)!==0xabcd5432){
-    notice('Select an '+chip+' OTA application (.ota.bin), not a factory image.',true);return;
+    notice('updBadFile',[chip],true);return;
   }
   fileBuild=Array.from(bytes.slice(176,184),x=>x.toString(16).padStart(2,'0')).join('');
   fileValid=true;renderWindow();
 };
 el('send').onclick=()=>{
   const file=el('image').files[0],before=current,build=fileBuild;
-  if(!fileValid||!file||expires<=performance.now()||!confirm('Install this file and restart? Only use firmware you trust.'))return;
+  if(!fileValid||!file||expires<=performance.now()||!confirm(t('confirmUpload')))return;
   runAction(async()=>{
-    expires=0;renderWindow();notice('Uploading… Keep power connected.');
+    expires=0;renderWindow();notice('updUploading');
     const r=await fetch('/firmware/upload',{method:'PUT',body:file,credentials:'omit',cache:'no-store',redirect:'error',
       headers:{'Content-Type':'application/octet-stream','X-Aux-Guard':'upload'}});
-    if(!r.ok||await r.text()!=='OK')throw Error('Upload refused or interrupted. Check the file and tap BOOT to retry.');
-    notice('Restarting. Waiting for the controller…');
+    if(!r.ok||await r.text()!=='OK')throw new I18nError('updUploadFailed');
+    notice('updRestarting');
     await confirmBoot(before,build,null);
   });
 };
