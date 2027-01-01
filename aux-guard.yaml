@@ -1,10 +1,14 @@
 # Phone setup with ESPHome Wi-Fi and a local setup page, then Meiju on the home LAN.
 esphome:
   name: midea-aux-guard
+  on_boot:
+    priority: 500
+    then:
+      - lambda: id(guard).prepare_storage();
   min_version: 2026.12.0
   project:
     name: xufan6.midea_aux_guard
-    version: "0.4.0"
+    version: "0.5.0"
 
 packages:
   hardware: !include common.yaml
@@ -50,11 +54,6 @@ midea_aux_guard:
   confirmed_shutoffs:
     name: Confirmed shutoffs
 
-button:
-  - platform: factory_reset
-    id: clear_guard
-    internal: true
-
 binary_sensor:
   - platform: gpio
     internal: true
@@ -66,16 +65,18 @@ binary_sensor:
       ignore_strapping_warning: true
     filters:
       - delayed_on_off: 40ms
+    on_press:
+      - lambda: id(guard).boot_pressed();
     on_click:
       - min_length: 80ms
         max_length: 1s
         then:
-          - lambda: id(guard).allow_upload();
-      - min_length: 3s
+          - lambda: id(guard).tap_boot();
+      - min_length: 2500ms
         max_length: 5s
         then:
-          - lambda: id(guard).open_enrollment();
+          - lambda: id(guard).hold_three_seconds();
       - min_length: 10s
         max_length: 60s
         then:
-          - button.press: clear_guard
+          - lambda: id(guard).erase_credentials();

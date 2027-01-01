@@ -24,22 +24,14 @@
   <button id="again" class="secondary">Sign in again</button>
 </div>
 <div id="choose" hidden><fieldset id="pick">
-  <p>Select ACs by room and device name.</p>
+  <p>Select ACs to add or refresh. Existing ACs are kept.</p>
   <div id="choices"></div>
   <output id="chosen-count"></output>
-  <button id="test">Read AC status</button>
-  <small>The check is read-only. On the next screen, your selection saves after 30 seconds of inactivity. Existing ACs are kept.</small>
+  <p id="offline-note" class="hint" hidden>ACs without a LAN reply can still be saved.</p>
+  <p id="missing-note" class="hint" hidden>Sign in again later to fill in missing credentials. Saved credentials are kept.</p>
+  <button id="save" disabled>Save and restart</button>
+  <small>Checks are read-only. Tap Save to store the selected ACs.</small>
 </fieldset></div>
-<div id="review" hidden>
-  <section id="readings"></section>
-  <p id="review-summary"></p>
-  <p class="hint" id="offline-note" hidden>Offline ACs can be saved. The controller retries automatically.</p>
-  <p class="hint" id="missing-note" hidden>Missing credentials can be added later. Existing credentials are kept.</p>
-  <span id="clock" role="timer"></span>
-  <button id="save">Save and restart</button>
-  <small>Wi-Fi passwords and AC credentials are stored in plaintext on the board.</small>
-  <button class="secondary" id="back">Change selection</button>
-</div>
 <button hidden id="cancel">Cancel setup</button>
 <section hidden id="done">
   <p id="result" role="status"></p>

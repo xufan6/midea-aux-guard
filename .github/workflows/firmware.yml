@@ -31,11 +31,15 @@ jobs:
           npm install --no-save --no-package-lock --ignore-scripts playwright@1.62.1
           npx --no-install playwright install --with-deps chromium --only-shell
           node tests/setup_browser.cjs
-      - name: Build the ESP32-S3 and ESP32-C3 firmware
+      - name: Set up ESPHome and validate configurations
         run: |
           python -m venv .venv
           .venv/bin/python -m pip install 'esphome==2026.12.0'
           PATH="$PWD/.venv/bin:$PATH" .venv/bin/python tests/check_config.py
+      - name: Test virtual eFuses on ESP32-C3 and ESP32-S3
+        run: .venv/bin/python tests/virtual_efuse.py
+      - name: Build the ESP32-S3 and ESP32-C3 firmware
+        run: |
           .venv/bin/esphome compile aux-guard.yaml
           .venv/bin/esphome compile aux-guard-c3.yaml
       - name: Check images and stage the static site
@@ -76,9 +80,12 @@ jobs:
             --title "Midea Aux Guard $GITHUB_REF_NAME" \
             --notes 'ESP32-C3 and ESP32-S3 SuperMini · 4 MB flash
 
-          - **ESPHome** — Both boards support phone setup, Meiju enrollment, LAN monitoring, and updates from Status.
-          - **First install** — Use the [USB installer](https://xufan6.github.io/midea-aux-guard/) or write the factory binary for your chip at address 0. This erases the board.
-          - **Keep settings** — On a compatible controller, use Status to check for updates. For local upload select the OTA binary for your chip and tap BOOT once.
+          - **Phone setup** — Connect to Wi-Fi, copy the local setup link, then sign in to Meiju. Review read-only status checks and save your selected ACs in one list.
+          - **Optional credential encryption** — First-time activation requires a BOOT tap and permanently consumes one eFuse key slot. After a full erase, confirm a recognized key to reuse it without rebooting or programming another slot.
+          - **Upgrading from v0.4.0** — The partition layout changed. Use a clean installation and repeat setup. Do not use OTA from v0.4.0.
+          - **Web installation** — The [USB installer](https://xufan6.github.io/midea-aux-guard/) erases all flash, including Wi-Fi, ACs and the storage binding. Hardware eFuse keys survive.
+          - **Manual installation** — On a blank board, write the matching `.factory.bin` at address 0. Ordinary `esptool write-flash` erases only the affected sectors. For a clean reinstall on a used board, explicitly run `esptool erase-flash` on the correct port first.
+          - **Keep settings** — Use Status for compatible OTA updates. For local upload select the matching `.ota.bin` and tap BOOT once. Both storage modes share the same update channel.
           - **Verification** — Check downloads against SHA256SUMS.' \
             *.factory.bin *.ota.bin manifest.json SHA256SUMS
 

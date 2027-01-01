@@ -101,19 +101,41 @@ inline Bytes encode_appliances(const std::vector<Appliance> &items) {
     return data;
 }
 
-inline bool combine_profiles(std::vector<Appliance> &combined, std::vector<Appliance> &added,
-                             unsigned verified) {
+// A save is a subset of one immutable, ordered LAN check. A refreshed
+// check replaces the ticket even when the same devices were picked.
+struct Enrollment {
+    std::vector<Appliance> candidates;
+    unsigned verified{};
+    std::string ticket;
+    int64_t confirm_by{};
+
+    // The wire body is the 32-byte ticket followed by one selection byte.
+    unsigned selection(const std::string &body, int64_t now) const {
+        static_assert(max_appliances <= 8);
+        if (ticket.size() != 32 || body.size() != 33 || body.compare(0, 32, ticket) ||
+            now >= confirm_by || candidates.empty() || candidates.size() > max_appliances) return 0;
+        const auto bits = static_cast<uint8_t>(body.back());
+        return bits < (1U << candidates.size()) ? bits : 0;
+    }
+};
+
+inline bool combine_profiles(std::vector<Appliance> &combined, const std::vector<Appliance> &added,
+                             unsigned verified, unsigned selected) {
+    if (!selected || added.size() > max_appliances || selected >= (1U << added.size())) return false;
     for (size_t i = 0; i < added.size(); ++i) {
-        auto &item = added[i];
+        if (!(selected & (1U << i))) continue;
+        const auto &item = added[i];
         auto found = std::find_if(combined.begin(), combined.end(),
                                   [&](const Appliance &old) { return old.id == item.id; });
-        if (found == combined.end()) combined.push_back(std::move(item));
-        else {
-            if (!item.name.empty()) found->name = std::move(item.name);
-            if (!item.room.empty()) found->room = std::move(item.room);
+        if (found == combined.end()) {
+            if (combined.size() >= max_appliances) return false;
+            combined.push_back(item);
+        } else {
+            if (!item.name.empty()) found->name = item.name;
+            if (!item.room.empty()) found->room = item.room;
             if (item.credentials.empty()) continue;
             if (found->credentials.empty() || (verified & (1U << i))) {
-                found->credentials = std::move(item.credentials);
+                found->credentials = item.credentials;
                 found->model = item.model;
                 continue;
             }

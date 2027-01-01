@@ -34,11 +34,15 @@ class Guard final : public PollingComponent {
   void set_last_aux_off(uint64_t id, text_sensor::TextSensor *s) { readings_(id).last = s; }
 #ifdef USE_AUX_GUARD_DASHBOARD
   void set_firmware_update(http_request::HttpRequestUpdate *value) { firmware_update_ = value; }
-  void allow_upload();
+  void tap_boot();
   void run_update(int64_t epoch);
   void open_enrollment();
   void rescan();
-  void configure_wifi(std::string ssid, std::string password);
+  bool configure_wifi(const std::string &ssid, const std::string &password);
+  void prepare_storage();
+  void boot_pressed();
+  void hold_three_seconds();
+  void erase_credentials();
   void restart_after_save();
 #endif
 
@@ -46,6 +50,7 @@ class Guard final : public PollingComponent {
 #ifdef USE_AUX_GUARD_DASHBOARD
   http_request::HttpRequestUpdate *firmware_update_{nullptr};
   void start_dashboard_();
+  void allow_upload();
 #endif
   Readings &readings_(uint64_t id);
   sensor::Sensor *online_{nullptr};

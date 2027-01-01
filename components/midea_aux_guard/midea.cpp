@@ -505,7 +505,7 @@ void discover(void *) {
     unsigned generation = 0;
     int64_t next = 0;
     while (true) {
-        if (network.address && network.broadcast && (millis_now() >= next || generation != network.generation)) {
+        if (!network.setup_active && network.address && network.broadcast && (millis_now() >= next || generation != network.generation)) {
             generation = network.generation;
             next = millis_now() + 45000;
             scan_once(devices, generation);
@@ -523,12 +523,17 @@ AcActivity ac_activity(size_t index) {
 
 // The first-run check never enters maintain(), which is the only control path.
 unsigned check_appliances(const std::vector<Appliance> &profiles, int64_t deadline_us) {
+    // Keep the original indices for the result mask. Missing credentials
+    // alone should never delay a save for another discovery round.
+    if (std::none_of(profiles.begin(), profiles.end(), [](const auto &p) { return !p.credentials.empty(); }))
+        return 0;
     std::vector<Device> targets;
     for (const auto &profile : profiles) targets.push_back({&profile, {}});
     const unsigned generation = network.generation;
     scan_once(targets, generation);
-    if (std::any_of(targets.begin(), targets.end(), [](const Device &item) { return !item.endpoint.address; }))
-        scan_once(targets, generation);
+    if (std::any_of(targets.begin(), targets.end(), [](const Device &item) {
+            return !item.profile->credentials.empty() && !item.endpoint.address;
+        })) scan_once(targets, generation);
 
     unsigned verified = 0;
     for (size_t index = 0; index < targets.size(); ++index) {

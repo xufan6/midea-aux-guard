@@ -28,6 +28,8 @@ async function test(browser) {
     }});
   });
   await page.goto(base);
+  assert.match(await page.innerText('aside'),/erases all flash/);
+  assert.match(await page.textContent('details'),/esptool erase-flash/);
   const manifest=JSON.parse(fs.readFileSync('_site/firmware/manifest.json'));
   assert.equal(manifest.name,'Midea Aux Guard');
   assert.equal(manifest.new_install_improv_wait_time,0);

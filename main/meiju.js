@@ -1,11 +1,11 @@
 'use strict';
 const el=id=>document.getElementById(id);
 function message(text,progress=false,field=null){
-  const action=!el('auth').hidden?'login':!el('choose').hidden?'test':!el('review').hidden?'save':null;
+  const action=!el('auth').hidden?'login':!el('choose').hidden?'save':null;
   if(!action)el('auth').before(el('message'));
   feedback(el('message'),action&&el(action),text,progress,field);
 }
-const reopen='Hold BOOT for 3–5 seconds, release and reload this page.';
+const reopen='Hold BOOT for 3 seconds, release and reload this page.';
 const encoder = new TextEncoder();
 function cleanLabel(value){
   let out='';
@@ -23,16 +23,6 @@ function identity(unit){
   detail.textContent=String(unit.id);
   label.append(detail);
   return label;
-}
-function row(parent, unit, value, style='') {
-  const div = document.createElement('div');
-  div.className = 'row';
-  const label = identity(unit);
-  const text = document.createElement('span');
-  text.textContent = value;
-  text.className = style;
-  div.append(label, text);
-  el(parent).append(div);
 }
 function hex(value, length) {
   if (typeof value !== 'string' || value.length !== length*2 || !/^[0-9a-f]+$/i.test(value)) return null;
@@ -77,7 +67,7 @@ function loginFields(identifier,source) {
   if (!/^[\x00-\x7f]+$/.test(source)) throw Error('UNSUPPORTED');
   return {password:sha(identifier+sha(source)+provider.login_key),iampwd:md5(md5(source))};
 }
-let ticket='',session='',choices=[],chosen=[];
+let session='',choices=[],batch=null,checking=null,busy=false;
 const fail=text=>{throw new Error(text);};
 async function post(path,body,additional={}){
   let response,data;
@@ -113,12 +103,34 @@ async function api(path,fields){
   }
   return response.data;
 }
-function updateCount(){
-  const n=choices.filter(c=>c.box.checked).length;
-  el('chosen-count').textContent=n>8?'Choose up to 8 ACs. '+n+' selected.':n+' of '+choices.length+' selected';
-  el('test').disabled=n<1||n>8;
+const selection=()=>choices.filter(unit=>unit.box.checked);
+const covers=units=>batch&&units.every(unit=>batch.units.includes(unit));
+
+function result(unit,text,style=''){
+  unit.result.textContent=text;
+  unit.result.className='check '+style;
 }
-el('choices').onchange=updateCount;
+function updateCount(){
+  const units=selection(),n=units.length;
+  el('chosen-count').textContent=n>8?'Choose up to 8 ACs. '+n+' selected.':n+' of '+choices.length+' selected';
+  el('save').textContent='Save '+n+(n===1?' AC':' ACs')+' and restart';
+  el('save').disabled=busy||n<1||n>8;
+  el('missing-note').hidden=!units.some(unit=>!unit.pairs.length);
+  el('offline-note').hidden=!units.some(unit=>unit.noReply);
+}
+function changed(){
+  if(busy)return;
+  message('');
+  updateCount();
+  const units=selection();
+  if(checking||!units.length||units.length>8||covers(units))return;
+  check(units).then(()=>{
+    // A selection made during the first check may include another AC
+    // when the account has more than eight devices.
+    if(!busy&&!covers(selection()))changed();
+  }).catch(error=>{if(!busy)message(error.message);});
+}
+el('choices').onchange=changed;
 function list(records) {
   const known=new Set();
   el('choices').replaceChildren();
@@ -133,17 +145,17 @@ function list(records) {
     box.type='checkbox';box.checked=true;
     const label=document.createElement('label');
     label.className='ac';
-    const unit={id,name,room,model,box,pairs:credentials(item)};
-    label.append(box,identity(unit));
+    const unit={id,name,room,model,box,pairs:credentials(item),result:document.createElement('span')};
+    result(unit,unit.pairs.length?'Not checked':'Missing credentials','pending');
+    label.append(box,identity(unit),unit.result);
     el('choices').append(label);
     choices.push(unit);
   }
   if(!choices.length)fail('No ACs found. Sign in with the Meiju account linked to your ACs.');
-  updateCount();
   el('choose').hidden=false;el('auth').hidden=true;
   el('step').textContent='MIDEA AUX GUARD · 3 / 3';
   el('title').textContent='Choose air conditioners';
-  message('');resetScroll();
+  resetScroll();changed();
 }
 async function signIn(){
   let account=el('account').value.trim(),password=el('pw').value,proof=null;
@@ -235,79 +247,55 @@ async function loadACs(base){
 el('login').onclick=signIn;
 el('pw').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&!el('fields').disabled)signIn();};
 for(const id of ['account','pw'])el(id).oninput=()=>message('');
-let reviewTimer,autoSaveAt=0,reviewEnds=0;
-function stopReview(){
-  clearInterval(reviewTimer);
-  autoSaveAt=0;
-  el('clock').textContent='';
-}
-function expireReview(){
-  stopReview();
-  ticket='';
-  el('clock').textContent='Confirmation expired. Read AC status again to renew it.';
-  el('clock').classList.add('expired');
-  el('save').textContent='Read AC status again';
-}
-function resetCountdown(){
-  if(!autoSaveAt)return;
-  const next=Date.now()+30000;
-  autoSaveAt=next<reviewEnds?next:0;
-}
-for(const event of ['pointerdown','keydown','wheel','touchmove'])
-  document.addEventListener(event,resetCountdown,{passive:true});
-function startReview(ttl){
-  stopReview();
-  reviewEnds=Date.now()+ttl*1000;
-  autoSaveAt=ttl>30?Date.now()+30000:0;
-  el('clock').classList.remove('expired');
-  el('save').textContent='Save and restart';
-  function tick(){
-    const now=Date.now();
-    if(now>=reviewEnds)return expireReview();
-    if(autoSaveAt&&now>=autoSaveAt)return finish(true);
-    const seconds=Math.ceil(((autoSaveAt||reviewEnds)-now)/1000);
-    el('clock').textContent=autoSaveAt?'Saving and restarting in '+seconds+' s':'Save now. Review expires in '+seconds+' s';
+// One in-flight check and one board ticket. Bits always index the original
+// check order, never the shorter list after the user changes a checkbox.
+function check(units){
+  batch=null;
+  for(const unit of choices){
+    unit.noReply=false;
+    if(unit.pairs.length)result(unit,units.includes(unit)?'Checking…':'Not checked');
   }
-  tick();
-  reviewTimer=setInterval(tick,1000);
+  updateCount();
+  checking=verify(units).finally(()=>{checking=null;});
+  return checking;
 }
-function busy(value){
-  el('cancel').disabled=el('pick').disabled=el('save').disabled=el('back').disabled=value;
-}
-async function readStatus(){
-  chosen=choices.filter(r=>r.box.checked);
-  busy(true);
-  message('Reading AC status over Wi-Fi. This can take a moment…',true);
+async function verify(units){
   let payload;
   try{
-    payload=encode(chosen);
+    payload=encode(units);
     const data=await post('/verify',payload);
     if(data==='EXPIRED')fail('Setup expired. '+reopen);
-    if(data==='FULL')fail('The board holds eight ACs in total. Select fewer new ACs and try again.');
     const match=/^OK (\d+) ([a-f0-9]{32}) (\d+)$/.exec(data);
-    if(!match)fail('Could not read the selection. Sign in again and retry.');
-    ticket=match[2];const mask=Number(match[1]);
-    el('readings').replaceChildren();
-    let offline=0,missing=0;
-    chosen.forEach((unit,i)=>{
-      const verified=!!(mask&(1<<i));
-      if(!verified){if(unit.pairs.length)offline++;else missing++;}
-      row('readings',unit,verified?'Status verified':unit.pairs.length?'Offline':'Missing credentials',verified?'ok':'pending');
+    if(!match||Number(match[1])>=(1<<units.length)||Number(match[3])<1||Number(match[3])>120)
+      fail('Could not verify this list. Try saving again.');
+    const mask=Number(match[1]);
+    units.forEach((unit,i)=>{
+      if(!unit.pairs.length)return;
+      unit.noReply=!(mask&(1<<i));
+      result(unit,unit.noReply?'No LAN reply':'Status verified',unit.noReply?'pending':'ok');
     });
-    el('offline-note').hidden=!offline;
-    el('missing-note').hidden=!missing;
-    el('review-summary').textContent='Ready to save '+chosen.length+(chosen.length===1?' AC.':' ACs.');
-    el('choose').hidden=true;el('review').hidden=false;el('title').textContent='Review and save';message('');
-    startReview(Number(match[3]));resetScroll();
-  }catch(e){message(e.message);}
-  finally{payload?.fill(0);busy(false);}
+    batch={units,ticket:match[2],expires:Date.now()+Number(match[3])*1000};
+    updateCount();
+  }catch(error){
+    for(const unit of units)if(unit.pairs.length)result(unit,'Not checked','pending');
+    throw error;
+  }finally{payload?.fill(0);}
 }
-el('test').onclick=readStatus;
-el('back').onclick=()=>{
-  stopReview();ticket='';
-  el('review').hidden=true;el('choose').hidden=false;el('title').textContent='Choose air conditioners';message('');resetScroll();
-};
+async function commit(units){
+  if(checking)await checking;
+  for(let attempt=0;attempt<2;attempt++){
+    if(!covers(units)||Date.now()>=batch.expires)await check(units);
+    const bits=batch.units.reduce((bits,unit,i)=>units.includes(unit)?bits|(1<<i):bits,0);
+    const body=new Uint8Array([...encoder.encode(batch.ticket),bits]);
+    const reply=await post('/commit',body);
+    if(reply!=='EXPIRED')return reply;
+    // Only an explicit rejection allows retry. Never repeat an uncertain write.
+    batch=null;
+  }
+  fail('Selection expired. Check your choices and save again.');
+}
 async function checkRestart(expected){
+  const savedAt=Date.now();
   for(let i=0;i<30;i++){
     await new Promise(resolve=>setTimeout(resolve,1800));
     const controller=new AbortController();
@@ -316,6 +304,8 @@ async function checkRestart(expected){
       const r=await fetch('/status',{cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
       if(!r.ok)continue;
       const state=Object.fromEntries((await r.text()).trim().split(/\s+/).map(field=>field.split('=')));
+      // A delayed reboot can still serve old profiles with the same IDs.
+      if(!(Number(state.uptime_s)<=(Date.now()-savedAt)/1000+1))continue;
       if(state.setup_step!=='0'||!(Number(state.wifi)>0)||!(Number(state.devices)>=expected.length))continue;
       const saved=Array.from({length:Number(state.devices)},(_,i)=>state['ac'+(i+1)]?.split(',')[1]);
       // Each status row can match only one AC, even when ID suffixes coincide.
@@ -331,41 +321,47 @@ async function checkRestart(expected){
     finally{clearTimeout(timer);}
   }
   el('result').textContent='The controller confirmed the save. It has not reconnected at this address yet.';
-  el('reconnect').textContent='Check your home Wi-Fi. If the address changed, look for midea-aux-guard on your router.';
+  el('reconnect').textContent='Check home Wi-Fi. If the address changed, try midea-aux-guard.local or check your router.';
+  el('dashboard').href='http://midea-aux-guard.local/';
   el('dashboard').hidden=false;
 }
 async function finish(save){
-  if(el('cancel').disabled)return;
-  stopReview();
-  if(save&&!ticket)return readStatus();
+  if(busy||el('cancel').disabled)return;
+  const units=selection();
+  if(save&&(!units.length||units.length>8))return;
+  const expected=units.map(unit=>String(unit.id).slice(-4).padStart(4,'0'));
+  busy=true;
+  clearTimeout(retryTimeout);
+  el('cancel').disabled=el('pick').disabled=el('fields').disabled=true;
   el('retryList').disabled=el('again').disabled=true;
-  const expected=chosen.map(unit=>String(unit.id).slice(-4).padStart(4,'0'));
-  busy(true);
-  el('fields').disabled=true;
   message(save?'Saving to the controller…':'Cancelling setup…',true);
   try{
-    const result=await post(save?'/commit':'/cancel',save?ticket:'cancel');
-    if(result==='EXPIRED'&&save){expireReview();message('');return;}
-    if(result==='STORAGE')fail('Could not verify the settings in flash. Check controller status before retrying.');
-    if(result!=='OK')fail('The controller did not confirm the request. Check its status and try again.');
-    clearTimeout(retryTimeout);
+    if(!save&&checking)await checking.catch(()=>{});
+    const reply=save?await commit(units):await post('/cancel','cancel');
+    if(reply==='FULL')fail('The board holds eight ACs in total. Select fewer new ACs and try again.');
+    if(reply==='STORAGE')fail('Could not verify the settings in flash. Check controller status before retrying.');
+    if(reply!=='OK')fail('The controller did not confirm the request. Check its status and try again.');
     el('retryList').onclick=null;
-    el('listError').hidden=el('review').hidden=el('choose').hidden=el('auth').hidden=el('cancel').hidden=true;
+    el('listError').hidden=el('choose').hidden=el('auth').hidden=el('cancel').hidden=true;
     el('title').textContent=save?'Settings saved':'Setup cancelled';
     el('step').textContent='MIDEA AUX GUARD';
     message('');el('done').hidden=false;resetScroll();
-    el('result').textContent=save?'Restarting the controller…':'Changes discarded. Existing settings are unchanged.';
+    el('result').textContent=save?'Restarting the controller…':'AC selection discarded. Wi-Fi and existing ACs are unchanged.';
     el('reconnect').textContent=save?'Status will open automatically when the controller reconnects.':reopen;
     el('account').value=el('pw').value='';
-    el('choices').replaceChildren();el('readings').replaceChildren();
-    ticket='';session='';choices=[];chosen=[];
+    el('choices').replaceChildren();
+    batch=null;session='';choices=[];
     if(save)checkRestart(expected);else el('dashboard').hidden=false;
-  }catch(e){message(e.message);}
-  finally{busy(false);el('fields').disabled=el('retryList').disabled=el('again').disabled=false;}
+  }catch(e){
+    busy=false;
+    el('cancel').disabled=el('pick').disabled=el('fields').disabled=false;
+    el('retryList').disabled=el('again').disabled=false;
+    updateCount();message(e.message);
+  }
 }
 el('save').onclick=()=>finish(true);
 el('cancel').onclick=()=>finish(false);
-addEventListener('pagehide',()=>{stopReview();clearTimeout(retryTimeout);el('pw').value='';el('account').value='';ticket='';session='';choices=[];chosen=[];});
+addEventListener('pagehide',()=>{clearTimeout(retryTimeout);el('pw').value='';el('account').value='';batch=null;session='';choices=[];});
 (async()=>{
   try{
     if(await post('/session','start')!=='OK')fail('Setup unavailable. '+reopen);

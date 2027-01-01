@@ -1,59 +1,93 @@
 # Midea Aux Guard
 
-[简体中文](README.zh-CN.md) · [v0.4.0](https://github.com/xufan6/midea-aux-guard/releases/tag/v0.4.0) · ESPHome · [External component](components/midea_aux_guard)
+[简体中文](README.zh-CN.md) · [Web installer](https://xufan6.github.io/midea-aux-guard/) · [ESPHome external component](components/midea_aux_guard)
 
-**Midea Aux Guard turns off auxiliary electric heat when you start heating with the remote or Meiju app.** Some Midea units enable it again after a temperature change. The controller checks for that too. Daily control runs on your LAN without AC modifications, an IR transmitter or Home Assistant.
+**Turn on heating with your remote or Meiju. An ESP32 switches off auxiliary electric heat over your LAN.** If adjusting the temperature turns it back on, the board checks again and switches it off. Daily control runs locally without Home Assistant, an IR transmitter or any modifications to the AC.
 
-The electric heater in the [Midea KFR-35GW/WCBD3@](https://assets.midea.com/ImageStore/109102/instructions/4294219d6ec7a290e8b6556edf3f1ac1.pdf#page=9) alone draws **1,050 W** at rated power. That’s **1.05 kWh** per hour of actual heater use. Savings depend on heater runtime. Turning it off can slow warm-up in cold weather.
+On the [Midea KFR-35GW/WCBD3@](https://assets.midea.com/ImageStore/109102/instructions/4294219d6ec7a290e8b6556edf3f1ac1.pdf#page=9), the auxiliary heater draws **1,050 W** at rated power, or **1.05 kWh** per hour of operation. Savings depend on heater runtime. Rooms may warm up more slowly in cold weather.
 
-## First installation
+## Three steps to get started
 
-Already flashed? Go straight to phone setup. For a blank board, open the [USB installer](https://xufan6.github.io/midea-aux-guard/) in desktop Chrome or Edge. Check the version shown, connect a USB data cable, select the right serial port and confirm. The installer detects the chip and chooses the image. **Installation erases the board.** To keep settings during a compatible update, use [Status](http://midea-aux-guard.local/) on the controller.
+Use a **4 MB ESP32-C3 or ESP32-S3 SuperMini** with Midea V3 LAN air conditioners. The board needs 2.4 GHz Wi-Fi. Keep it and the ACs on a trusted LAN that allows broadcasts and direct communication.
 
-## Set up with a phone
+### 1. Install from a browser
 
-The 4 MB [ESP32-C3 SuperMini](aux-guard-c3.yaml) and [ESP32-S3 SuperMini](aux-guard.yaml) share the same features. Each chip needs its own firmware. Once flashed, the board only needs a phone for setup. It requires no update code or user-managed keys. Use a trusted 2.4 GHz Wi-Fi LAN that allows broadcasts and communication with your Midea V3 ACs. Check your model before relying on automatic control.
+**Already flashed?** Start at step 2 on your phone. For a new installation, connect the board by USB data cable. In desktop Chrome or Edge, open the [web installer](https://xufan6.github.io/midea-aux-guard/), click **Install and erase settings** and select the serial port. **Web installation erases all flash**, including saved credentials and the storage binding. Hardware eFuse keys survive.
 
-1. Connect to the open **AuxSetup** hotspot. If no page opens, visit [192.168.4.1](http://192.168.4.1/). Select your network, enter its password and tap **Copy link and connect**. If copying is blocked, long-press the setup link to copy it and tap **Connect**. Wi-Fi saves immediately, independently of Meiju enrollment. If it fails, reconnect to AuxSetup and correct the password. Power-cycle to reopen an expired five-minute window. A saved network gets 90 seconds to connect before fallback. Once connected, later outages during that boot do not reopen the hotspot.
-2. The Wi-Fi window may close automatically. Return to home Wi-Fi and paste the copied link into your browser to open [Meiju setup](http://midea-aux-guard.local/setup) or use the board's IP address. The first connection with no profiles opens a ten-minute window. The account is usually the bound phone number in Meiju under **Me → Settings**. Set a login password there if you use SMS.
-3. After sign-in the form disappears and the controller lists your ACs. Select them and tap **Read AC status**. On **Review and save**, leave the page open. The controller saves and restarts after 30 seconds without input. Tap **Save and restart** to save immediately, or go back to change the selection. If setup is about to expire, save manually before the deadline. Offline ACs can be saved. Entries without credentials remain pending. Re-enroll to refresh them. Saving merges by device ID. Cancelling leaves saved ACs unchanged.
-4. Open [Status](http://midea-aux-guard.local/) and expand an AC. Times are based on browser time and board uptime. First contact sets a baseline. Recent power, temperature and confirmed shutoff events reset on reboot.
+> **Upgrading from v0.4.0?** The partition layout changed in v0.5.0. Use the web installer or a [clean USB installation](#local-build), then repeat setup. Direct OTA from v0.4.0 is unsupported. For updates on the same layout, use **Status → Firmware updates** to keep your settings.
 
-Keep the board powered and release **BOOT** after the indicated time. Do not press RST.
+### 2. Connect Wi-Fi and choose storage on your phone
 
-| Hold time | Action on release |
+Join the open **AuxSetup** hotspot and stay connected if your phone reports no internet. If no page appears, open [192.168.4.1](http://192.168.4.1/). Setup runs over HTTP, so use a trusted location.
+
+**Choose storage before entering your Wi-Fi password.** New boards default to plaintext. During startup checks the board shows an estimated wait and enables encryption or key reuse once ready. You can connect without encryption right away.
+
+| What you see | What to do |
 | --- | --- |
-| 0.08–1 second | Allow one manual firmware upload for up to 10 minutes on home Wi-Fi |
-| 3–5 seconds | Reopen Meiju enrollment for 10 minutes and close any upload window |
-| 10–60 seconds | Erase saved settings and restart phone setup. Use this to replace the single saved Wi-Fi network |
+| **Encrypt saved credentials** | Optional. Select it and tap **Request encryption**. This **permanently uses one eFuse key slot**. When the countdown appears, keep power on and tap BOOT once within 60 seconds. After restart, rejoin AuxSetup and check for **Saved credentials are encrypted**. |
+| **Saved credentials are encrypted** | Continue with Wi-Fi. A 10-second BOOT reset keeps the existing key and binding. |
+| **Reuse KEY…** | Check [Key reuse](#key-reuse) first. If you recognize the slot, confirm it and stay on AuxSetup. The same page resumes setup without a button press or restart. |
 
-## Verify control
+**Connect home Wi-Fi.** Select your network, enter its password and tap **Connect**. The board saves Wi-Fi only after the router assigns an IPv4 address. If authentication fails or no address arrives within 30 seconds, retry. If your phone disconnects during a channel change, rejoin AuxSetup and reload [192.168.4.1](http://192.168.4.1/).
 
-Start heating with the remote, then check the auxiliary heat setting in Meiju and the board's confirmation count. Check the target temperature, fan, swing and any countdown. The field `aux_heating` indicates the enable setting. It cannot tell you how much power the heater is drawing.
+**Copy the setup link.** At **Wi-Fi connected**, tap **Copy link and continue** to copy the IP link and close AuxSetup. If copying is blocked, press and hold the link to copy it, then tap **I copied the link · Close hotspot**. Copy again if the IP changes. The hotspot closes within 90 seconds of connecting or 5 minutes of boot, whichever comes first.
 
-The board discovers ACs every 45 seconds and follows their IDs across address changes. Notifications trigger a fresh query, with a 30-second fallback. Only a powered-on AC reporting heat mode and auxiliary heat enabled qualifies. The explicit off frame carries current settings and timer fields. Active timers can delay a write and imminent shutdown prevents one. Each attempt requires a fresh readback. Only matching settings, preserved timers and disabled auxiliary heat count as success. A mismatch stops retries. At most two attempts are made per continuous eligible state. The protocol cannot exclude a concurrent change made between reading and writing.
+### 3. Sign in to Meiju and choose ACs
 
-## Update from [Status](http://midea-aux-guard.local/)
+Return to home Wi-Fi. A regular browser will try to continue automatically. If the system popup closes, paste the copied link in a browser or use [Meiju setup](http://midea-aux-guard.local/setup) as a fallback. The account is usually the phone number under **Me → Settings → Linked phone** in Meiju. Set a login password on that screen if you use SMS.
 
-- **Official release.** Tap **Check for updates**, review the version, tap **Install** and confirm. No BOOT press is needed. ESPHome checks only on request and downloads over HTTPS. The fixed [manifest location](https://xufan6.github.io/midea-aux-guard/firmware/manifest.json) is reserved for publication. The feed is available once a matching release has been deployed. Both requests verify the server certificate, refuse redirects and accept only the expected release path. The phone supplies time for certificate checks if the board has no clock.
-- **Local file.** Expand **Upload an OTA file** and match the `.ota.bin` to the chip shown under **Runtime** (`aux-guard-c3-` or `aux-guard-s3-`). Trusted custom builds for the same chip are also accepted. Tap BOOT for about half a second. Check the countdown, tap **Upload and restart** and confirm. The first accepted transfer consumes the window even if it fails. A timeout, Wi-Fi disconnect or reboot closes it. No upload is allowed on the setup hotspot. Never select the factory image.
+Tap **Sign in and list ACs**. All ACs start selected. The board checks each one in the background and shows the result beside its name without changing any settings. Adjust the selection and tap **Save N ACs and restart**. Only this tap saves ACs. **Status** opens after restart.
 
-Keep power connected. Compatible updates write the inactive application slot and preserve Wi-Fi and AC profiles. ESP-IDF validates the image and chip. After reboot the page checks the active slot, boot confirmation, version or build, and profile counts. Allow at least 45 seconds for boot validation. The bootloader can roll back a failed startup. A custom image may lack these features or require USB recovery.
+The board holds **up to eight ACs** and merges by device ID. Unchecking an existing AC keeps it on the board. ACs without a LAN reply or credentials can still be saved. Existing credentials stay intact if Meiju returns none. An AC without saved credentials needs them before the board can control it. Sign in again later to add them.
 
-**Trust the source.** There is no project signature or anti-rollback lock. HTTPS relies on the official hosting account and TLS. Checksums detect corruption. Local HTTP has no login or encryption. LAN clients can request an official update. During the BOOT window another client could upload first. Custom firmware can read or change all stored credentials.
+## Check operation
 
-## Data on the controller
+Start heating with your remote. In Meiju, check that auxiliary heat is off and the setpoint, fan speed, swing and timers are unchanged. Open [Status](http://midea-aux-guard.local/) and expand the AC to see **Confirmed shutoffs** and the latest power and temperature changes since boot. The `aux_heating` flag shows whether the feature is enabled. It cannot tell you how much power the heater is drawing.
 
-Wi-Fi credentials are stored in ESPHome preferences. AC IDs, room and device names, Tokens and Keys live in `midea_guard/devices` in NVS. Both are plaintext in flash. Protect physical access and backups. Erase the whole chip before transferring it to someone else.
+- The board discovers ACs every 45 seconds and follows their IDs across IP changes. It queries on notifications and every 30 seconds as a fallback.
+- It sends an explicit off command only while the AC is on, heating and reporting auxiliary heat enabled. It includes the current settings and timers, skips imminent shutdown and counts a shutoff only after a matching readback.
+- It tries at most twice while those conditions persist and stops on a settings mismatch. Using the remote during a write can still cause a conflict.
 
-Status exposes names and recent activity on the LAN. The open hotspot and local setup use HTTP. Nearby devices may see the Wi-Fi password and LAN clients can access enrollment while it is open. The browser processes the Meiju password. The board relays cloud requests over HTTPS without saving the account, password or session. Routine control works offline.
+## BOOT and firmware updates
 
-## Build and first flash
+Keep power connected. Press BOOT alone and release to trigger an action.
 
-Use ESPHome 2026.12.0 with ESP-IDF 6.1.1. [Shared settings](common.yaml) enable automatic light sleep, 40–80 MHz power management, safe mode and dual-slot rollback. USB activity can limit sleep. Build from a clean checkout without a secrets file. Regenerate the pages after changing their sources.
+| Hold time | Action |
+| --- | --- |
+| Tap | Confirm a pending first-time encryption request on AuxSetup, or allow one manual OTA upload on home Wi-Fi for up to 10 minutes |
+| 3 seconds | Reopen Meiju setup on home Wi-Fi for 10 minutes |
+| 10 seconds | Clear Wi-Fi and AC credentials and restart setup, keeping encryption and the original slot if enabled |
+
+Power-cycle the board to reopen an expired 5-minute hotspot. At startup, a saved network has 90 seconds to connect before hotspot fallback. If `.local` fails, use the board’s IP address from your router.
+
+Use **Status → Firmware updates** for upgrades. Plaintext and encrypted storage share one channel per chip. Compatible OTA preserves settings and the binding, writes the other partition and supports rollback on boot failure. Keep power on and wait at least 45 seconds after restart before checking the version and active partition.
+
+- **Official update** — Tap **Check for updates**, review the version and tap **Install v…**. The board downloads on demand from a fixed HTTPS source with no button press needed.
+- **Local upload** — Under **Upload an OTA file**, select the matching `.ota.bin`, tap BOOT, check the countdown and tap **Upload and restart**. Starting a transfer consumes the grant, and disconnection or restart closes it. Never upload a `.factory.bin` here.
+
+## Storage and privacy
+
+On [Status](http://midea-aux-guard.local/), **Credential storage** shows **Plaintext in flash** or the actual encrypted slot, such as **Encrypted · KEY0**.
+
+- **On the board** — `guard_secure` holds the Wi-Fi name and password, AC IDs, names, rooms, Tokens and Keys. Encryption uses hardware HMAC to derive NVS keys automatically. `guard_meta` stores the binding and transaction state in plaintext. The browser processes the Meiju password. The board forwards requests over HTTPS without saving your account, password or session.
+- **Setup hotspot** — Nearby devices could intercept your Wi-Fi password or submit Wi-Fi or key reuse requests. AuxSetup never forwards internet traffic. Meiju enrollment, Status and OTA are unavailable until it closes.
+- **Home LAN** — Local pages require no controller login. Account details, sign-in data and AC credentials travel over HTTP. Other devices can view names and activity, access enrollment while open, request official updates or upload first during the manual update window.
+- **Firmware** — Encryption protects a flash copy at rest. Replacement firmware on the original board can still read credentials. The project uses no firmware signing, Secure Boot or whole-flash encryption. Install only trusted builds.
+
+### Key reuse
+
+A full erase removes settings and the binding. The eFuse key survives, but it cannot restore those settings. Reuse is offered only when both partitions are blank and the detected HMAC slots are fully protected. **HMAC_UP cannot identify the project that created the key.** Stop if unsure.
+
+Select the known Aux Guard slot if several appear. Tap **Reuse KEY…** and stay on AuxSetup. Once the board verifies both the encrypted record and binding, the same page shows **Saved credentials are encrypted**. No BOOT press, restart, backup or eFuse write is needed. Re-enter your settings or restore a private backup from this board.
+
+If startup checks are running, wait for the button to become available, then tap it once. If the reply is lost, reload [192.168.4.1](http://192.168.4.1/) on AuxSetup. Verification errors, incomplete writes, damaged bindings or residual unbound credentials stop setup. Preserve the flash for diagnosis.
+
+## Local build
+
+Use ESPHome 2026.12.0, ESP-IDF 6.1.1 and the [shared partition table](partitions.csv). Universal builds use a clean checkout without private files.
 
 ```sh
-python3 -m venv .venv
+python3.12 -m venv .venv
 .venv/bin/python -m pip install 'esphome==2026.12.0'
 python3.12 -m venv .venv-web
 .venv-web/bin/python -m pip install -r requirements.txt
@@ -61,68 +95,23 @@ python3.12 -m venv .venv-web
 .venv/bin/esphome compile aux-guard.yaml
 .venv/bin/esphome compile aux-guard-c3.yaml
 .venv/bin/python tools/package_firmware.py
+.venv/bin/python tools/build_site.py
+python3 -m http.server 8000 --bind 127.0.0.1 --directory _site
 ```
 
-For a single board, compile only its YAML and skip packaging. Building the shared manifest requires both targets.
+Open [localhost:8000](http://localhost:8000/) on your computer. For one target, compile only [C3](aux-guard-c3.yaml) or [S3](aux-guard.yaml) and skip packaging and site generation.
 
-| 4 MB board | Build config | BOOT | Filename prefix |
-|---|---|---|---|
-| ESP32-C3 SuperMini | `aux-guard-c3.yaml` | GPIO9 | `aux-guard-c3-` |
-| ESP32-S3 SuperMini | `aux-guard.yaml` | GPIO0 | `aux-guard-s3-` |
+**Manual USB installation with esptool**
 
-Use the matching `.factory.bin` from `dist/firmware/` at offset 0 on a blank board. Back up and erase the chip before changing [partition layouts](partitions.csv). To flash the compiled build over USB, select the matching YAML and port. For example, on S3 use `.venv/bin/esphome upload aux-guard.yaml --device /dev/ttyACM0`. Only the universal build is intended for distribution.
+- **Blank board** — Write the matching `.factory.bin` at address 0.
+- **Clean reinstall** — Verify the target port. Run `esptool erase-flash` first, then write the factory image. An ordinary [write-flash](https://docs.espressif.com/projects/esptool/en/latest/esp32c3/esptool/basic-commands.html) erases only affected sectors. These factory images end before `guard_secure` and `guard_meta`, so old credentials and the binding may remain.
+- **Keep settings** — Use compatible OTA from Status. Never rely on a factory write to preserve settings.
 
-## Build and release
+### External component and tests
 
-[GitHub Actions](.github/workflows/firmware.yml) runs tests and builds the two public firmware targets on pull requests and pushes to `main`. Only a matching `vX.Y.Z` tag triggers a Release followed by Pages deployment. The installer and the device share `firmware/manifest.json`. Each Release includes a factory and OTA image per chip, the shared manifest and `SHA256SUMS`.
-
-After packaging, run `.venv/bin/python tools/build_site.py` and preview with `python3 -m http.server 8000 --bind 127.0.0.1 --directory _site`. With Playwright and Chromium installed, run `node tests/installer_browser.cjs` to test all four image hashes and the installation prompt on a mock serial port.
-
-## External component example
-
-[Minimal YAML](minimal.yaml) defaults to S3. For C3, uncomment its `esp32` board override. The example runs standalone on a blank board without the portal or preloaded profiles. Copy [the template](examples/secrets.example.yaml) to `secrets.yaml`, use 32 random bytes encoded as Base64 for the private API and OTA key, and supply Wi-Fi plus a decimal ID, 128 hex characters of Token and 64 of Key per AC. Optionally run `.venv-web/bin/python tools/meiju_secrets.py` online to obtain pairs in `ac.private.yaml`. Compile with `.venv/bin/esphome compile minimal.yaml`. These secrets are compiled into flash. Keep the files, caches and personalized binaries private.
-
-Copy [the component directory](components/midea_aux_guard) into `components/` next to your node YAML. Keep your existing ESP32 ESP-IDF and Wi-Fi settings. This two-AC example shows an optional second credential pair for one unit. Omit `additional_credentials` if you have one pair. Each ID can have up to four pairs.
-
-```yaml
-external_components:
-  - source:
-      type: local
-      path: components
-    components: [midea_aux_guard]
-
-midea_aux_guard:
-  online:
-    name: Online ACs
-  confirmed_shutoffs:
-    name: Confirmed shutoffs
-  devices:
-    - device_id: !secret ac1_id
-      token: !secret ac1_token
-      key: !secret ac1_key
-      power:
-        name: AC 1 power
-      aux_heating:
-        name: AC 1 auxiliary heat enabled
-    - device_id: !secret ac2_id
-      token: !secret ac2_token
-      key: !secret ac2_key
-      additional_credentials:
-        - token: !secret ac2_alt1_token
-          key: !secret ac2_alt1_key
-```
-
-All entities are optional. [minimal.yaml](minimal.yaml) also exposes `room_temperature`, `target_temperature` and `last_aux_off`, a text value in seconds since boot at the last confirmed shutoff. Current readings become unavailable offline. The default entity refresh is 5 seconds. It does not trigger LAN queries. In a custom dashboard build use `monitors:` instead of `devices:` with just `device_id` and the desired entities. Profiles come from the board.
-
-## Offline checks
-
-Use a C++17 compiler. The last test requires generated pages, Playwright and Chromium. The compile fixture uses synthetic ACs without API or dashboard.
-
-```sh
-.venv-web/bin/python -m unittest discover -s tests
-PATH="$PWD/.venv/bin:$PATH" .venv/bin/python tests/check_config.py
-.venv/bin/esphome compile tests/guard-core.yaml
-node tests/setup_browser.cjs
-```
+- **External component** — [Minimal YAML](minimal.yaml) runs independently on a blank board. Copy the [template](examples/secrets.example.yaml) to `secrets.yaml`, and optionally run `.venv-web/bin/python tools/meiju_secrets.py` to retrieve AC credentials. This example compiles secrets into flash outside the encrypted store, so keep configuration, caches and binaries private.
+- **Automated tests** — [Actions](.github/workflows/firmware.yml) runs `.venv/bin/python tests/virtual_efuse.py` before compilation to check virtual slot protection and repeated write rejection on both chips. It never opens a port or tests hardware HMAC.
+- **Hardware tests** — Both targets compile. A C3 retained encryption after a BOOT reset. After a full flash erase, the C3 reused its original protected slot without rebooting. Phone setup completed and the saved ACs were verified after restart. The eFuse state was unchanged. A remote-control heating test confirmed auxiliary heat switched off with the same setpoint, fan speed and swing. No on-unit timer was active in that run.
+- **Simulation** — Automated tests cover first-time encryption confirmation, multiple slots, the startup countdown, clipboard handling and redirects. This run used an existing key and did not test those interactions on a phone or run on S3 hardware.
 
 [Related projects](RELATED.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_LICENSE.md)

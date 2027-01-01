@@ -1,4 +1,5 @@
-#include "guard_storage.h"
+#include "storage_policy.h"
+#include "config.h"
 #include <cassert>
 
 int main() {
@@ -14,20 +15,72 @@ int main() {
     link.connected(0x1102000a, 0x0000ffff);
     assert(link.address == 0x1102000a && link.broadcast == 0xffff000a);
 
-    assert(get_blob("devices").empty() && !opened);
-    Appliance first{}, pending{};
-    first.id = 11;
-    pending.id = 12;
-    first.credentials.resize(2);
-    std::memcpy(first.model.data(), "UNIT0011", 8);
-    std::memcpy(pending.model.data(), "UNIT0012", 8);
-    record = encode_appliances({first, pending});
-    std::vector<Appliance> loaded;
-    assert(read_appliances(get_blob("devices"), loaded) && !opened);
-    assert(loaded.size() == 2 && loaded[0].credentials.size() == 2 && loaded[1].credentials.empty());
-    fail_read = true;
-    assert(get_blob("devices").empty() && !opened);
-    fail_read = false;
-    record.pop_back();
-    assert(!read_appliances(get_blob("devices"), loaded) && !opened);
+    using namespace esphome::midea_aux_guard::storage;
+    for (int slots = 0; slots <= 63; ++slots) {
+        assert(unbound(true, true, slots) == (slots ? Unbound::Recover : Unbound::Fresh));
+        assert(unbound(false, true, slots) == Unbound::Stop);
+        assert(unbound(true, false, slots) == Unbound::Stop);
+        for (unsigned i = 0; i < 6; ++i)
+            assert(offered(slots, i) == bool(slots & (1 << i)));
+        assert(!offered(slots, 6) && !offered(slots, 255));
+    }
+    assert(unbound(true, true, -1) == Unbound::Stop);
+    for (unsigned i = 0; i < 6; ++i) {
+        assert(!offered(-1, i));  // Recovery blocked after a failed storage check.
+        assert(!offered(0x7f, i));
+    }
+    assert(unbound(true, true, 64) == Unbound::Stop);
+    using C = Context;
+    using A = ButtonAction;
+    Confirmation button;
+    button.press(C::Setup, 1);
+    assert(button.release(100, C::Setup, 1, true) == A::Ignore);
+    button.press(C::Setup, 1);
+    assert(button.arm(200, 1));
+    assert(!button.arm(300, 1));  // cannot renew
+    assert(button.release(400, C::Setup, 1, true) == A::Ignore);  // held before request
+    assert(button.arm(1000, 1));
+    assert(button.remaining(1000) == 60 && button.remaining(60999) == 1);
+    button.press(C::Setup, 1);
+    assert(button.release(61000, C::Setup, 1, true) == A::Ignore);
+    assert(button.remaining(61000) == 0);
+    for (auto from : {C::None, C::Setup, C::Home}) {
+        for (auto to : {C::None, C::Setup, C::Home}) {
+            for (bool tap : {false, true}) {
+                assert(button.arm(1000, 1));
+                button.press(from, 1);
+                const auto expected = from != to ? A::Ignore :
+                    from == C::Home ? (tap ? A::Upload : A::Enroll) :
+                    from == C::Setup && tap ? A::Encrypt : A::Ignore;
+                assert(button.release(4000, to, 1, tap) == expected);
+                assert(button.release(4001, to, 1, tap) == A::Ignore);
+                assert(button.arm(5000, 1));
+                button.press(from, 1);
+                assert(button.release(5300, to, 2, tap) == A::Ignore);
+            }
+        }
+    }
+    assert(button.arm(6000, 1));
+    button.press(C::Setup, 2);
+    assert(button.release(6400, C::Setup, 2, true) == A::Ignore);
+    assert(button.arm(7000, 1));
+    button = {}; // reboot
+    button.press(C::Setup, 1);
+    assert(button.release(7400, C::Setup, 1, true) == A::Ignore);
+    button.press(C::Home, 4);
+    assert(button.release(8000, C::Home, 4, true) == A::Upload);
+
+    assert(action(Stage::Plain, false, true) == Action::LoadPlain);
+    assert(action(Stage::Plain, false, false) == Action::Stop);
+    assert(action(Stage::Reserved, false, true) == Action::Stop);
+    assert(action(Stage::Reserved, true, false) == Action::Stop);
+    for (auto state : {Stage::Encrypted, Stage::ResetEncrypted}) {
+        assert(action(state, false, true) == Action::Stop);
+        assert(action(state, false, false) == Action::Stop);
+    }
+    assert(action(Stage::Encrypted, true, false) == Action::LoadSecure);
+    assert(action(Stage::ResetEncrypted, true, false) == Action::Reset);
+    assert(action(Stage::ResetPlain, false, true) == Action::Reset);
+    assert(action(Stage::ResetPlain, false, false) == Action::Stop);
+    assert(action(static_cast<Stage>(250), true, true) == Action::Stop);
 }

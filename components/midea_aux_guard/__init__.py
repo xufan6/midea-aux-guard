@@ -103,6 +103,11 @@ def add_dashboard():
     esp32.require_mbedtls_sha512()
     esp32.include_builtin_idf_component("esp_http_client")
     esp32.include_builtin_idf_component("esp_driver_tsens")
+    # Compile the runtime provider without encrypting ESPHome's default NVS.
+    esp32.include_builtin_idf_component("nvs_sec_provider")
+    esp32.add_idf_sdkconfig_option("CONFIG_MBEDTLS_CIPHER_MODE_XTS", True)
+    esp32.add_idf_sdkconfig_option("CONFIG_NVS_FLASH_VERIFY_ERASE", True)
+    esp32.add_idf_sdkconfig_option("CONFIG_ESP_WIFI_NVS_ENABLED", False)
     esp32.add_idf_sdkconfig_option("CONFIG_MBEDTLS_HAVE_TIME_DATE", True)
     cg.add_define("USE_AUX_GUARD_DASHBOARD")
     root = Path(__file__).resolve().parents[2] / "main"

@@ -81,9 +81,9 @@ footer{margin-top:24px;text-align:center;font-size:13px;color:var(--dim)}
     </section>
     <details id="help">
       <summary>Wi-Fi, updates and reset</summary>
-      <p>To add or refresh ACs, hold BOOT for 3–5 seconds, release, then open <a href="/setup">Meiju setup</a> within 10 minutes.</p>
+      <p>To add or refresh ACs, hold BOOT for 3 seconds, release, then open <a href="/setup">Meiju setup</a> within 10 minutes.</p>
       <p>Official updates use HTTPS. For manual updates, choose a trusted OTA application for the same chip and tap BOOT once.</p>
-      <p>Hold BOOT for 10–60 seconds and release to erase saved Wi-Fi and AC profiles.</p>
+      <p>Hold BOOT for 10 seconds and release to erase Wi-Fi and AC profiles. Encryption stays enabled if already active.</p>
     </details>
     <footer id="version"></footer>
   </div>
@@ -227,7 +227,7 @@ async function refresh() {
       notes.push('Expand an AC for details. Times show when the board observed a change. A dash means no record since boot.');
     if(units.some(unit=>unit.unnamed))notes.push('To sync device names, reopen setup and sign in to Meiju.');
     if (state.devices === '0') row('units','No ACs saved',inSetup?'Setup in progress':'Open setup');
-    if (!inSetup && state.devices==='0') notes.push('Hold BOOT for 3–5 seconds, release and open Meiju setup on this page.');
+    if (!inSetup && state.devices==='0') notes.push('Hold BOOT for 3 seconds, release and open Meiju setup on this page.');
     if (!inSetup && Object.values(state).some(v=>v.endsWith(',offline')))
       notes.push('Offline ACs are retried automatically when reachable on this Wi-Fi.');
     if (Object.values(state).some(v=>v.endsWith(',pending')))
@@ -239,7 +239,10 @@ async function refresh() {
     row('board','Runtime','ESPHome · '+state.chip);
     renderUpdate(state);
     if(state.boot_ready==='0'||el('manual').open||['checking','installing','uploading'].includes(state.updates))delay=2000;
-    row('board','Credential storage','Plaintext in flash');
+    const storage = state.storage === 'encrypted' && /^[0-5]$/.test(state.storage_slot)
+      ? 'Encrypted · KEY' + state.storage_slot
+      : state.storage === 'plain' ? 'Plaintext in flash' : 'Unavailable';
+    row('board','Credential storage',storage);
     const mins = Math.floor(Number(state.uptime_s)/60);
     row('board','Uptime', mins < 1 ? state.uptime_s+' s' : (mins>=60?Math.floor(mins/60)+' h ':'')+mins%60+' min');
     row('board','Wi-Fi signal',isFinite(Number(state.wifi_rssi_dbm)) ? state.wifi_rssi_dbm+' dBm' : 'Unavailable');

@@ -1,4 +1,5 @@
 #include "portal_helpers.h"
+#include "handoff.h"
 #include <cassert>
 #include <string>
 #include <vector>
@@ -19,6 +20,30 @@ static std::vector<uint8_t> question(std::string name, unsigned type=1) {
 }
 
 int main() {
+    Handoff join;
+    assert(!join.busy() && !join.matches(123, 1));
+    assert(join.start(1) && !join.start(2));
+    assert(!join.fresh(2, 123, 1)); // queued, not tried yet
+    join.checking(2);
+    assert(!join.fresh(3, 123, 2)); // stale lease
+    assert(!join.fresh(3, 0, 3)); // DHCP pending
+    assert(!join.fresh(31, 123, 3)); // too late
+    join.fail("timeout");
+    assert(!join.busy() && !join.matches(123, 3));
+    assert(join.start(32));
+    join.checking(4);
+    assert(join.fresh(35, 123, 5));
+    join.saved(35, 123, 5);
+    assert(join.deadline == 125 && join.matches(123, 5) && !join.start(38));
+    assert(!join.matches(0, 5) && !join.matches(123, 6));
+    join.fail("lost");
+    assert(join.start(282));
+    join.checking(6);
+    assert(join.deadline == 300 && join.fresh(288, 123, 7));
+    join.saved(288, 123, 7);
+    assert(join.deadline == 300);
+    join.fail("storage");
+    assert(!join.start(299));
     for (auto name : {"CAPTIVE.apple.com","connectivitycheck.gstatic.com","www.msftconnecttest.com"}) {
         auto q=question(name);
         const auto len=q.size();

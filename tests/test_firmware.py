@@ -33,7 +33,7 @@ class FirmwareTests(unittest.TestCase):
     def compile_and_run(self, filename, *extra_flags):
         root = Path(__file__).resolve().parents[1]
         compiler = os.environ.get("CXX", "c++")
-        flags = ["-std=c++17", "-Wall", "-Wextra", "-Itests/stubs", "-Icomponents/midea_aux_guard"]
+        flags = ["-std=c++17", "-Wall", "-Wextra", "-Icomponents/midea_aux_guard"]
         if sys.platform == "darwin" and compiler == "c++":
             # Some Apple Command Line Tools packages only ship libc++ headers inside the SDK.
             sdk = subprocess.check_output(["xcrun", "--show-sdk-path"], text=True).strip()

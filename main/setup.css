@@ -23,17 +23,13 @@ details{margin:16px 2px 0}summary{cursor:pointer;font-weight:550}details p{margi
 [lang=zh-CN]{color:var(--ink);font-weight:550;display:inline-block}
 #cancel{background:transparent;color:var(--dim);margin-top:10px}
 #choices{margin:4px 0}
-.ac,.row{display:flex;align-items:center;gap:12px;padding:12px 0;overflow-wrap:anywhere}
-.ac+.ac,.row+.row{border-top:1px solid var(--line)}
-.ac{cursor:pointer}
+.ac{cursor:pointer;display:flex;align-items:center;gap:12px;padding:12px 0;overflow-wrap:anywhere}
+.ac+.ac{border-top:1px solid var(--line)}
 .ac input{flex:none;width:20px;height:20px;accent-color:var(--accent);margin:0}
 .identity{min-width:0;display:block;font-weight:560;overflow-wrap:anywhere}
 .identity small{font-weight:400;font-size:13px;margin-top:2px;font-variant-numeric:tabular-nums}
-.row{justify-content:space-between}
-.row>span:last-child{flex:none;max-width:44%;font-size:14px;text-align:right}
 .ok{color:var(--accent)}.pending{color:#8a4919}
-#clock,#chosen-count{display:block;font-size:14px;color:var(--dim);font-variant-numeric:tabular-nums}
-#clock{margin-top:15px}#clock.expired{color:#8c3017}
-#readings{padding:4px 18px}#review-summary{margin:16px 0 8px;font-weight:600}
+#chosen-count{display:block;font-size:14px;color:var(--dim);font-variant-numeric:tabular-nums}
+.ac .check{margin-left:auto;max-width:40%;font-size:14px;font-weight:500;text-align:right;overflow-wrap:anywhere}
 .head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #networks{margin-top:4px}

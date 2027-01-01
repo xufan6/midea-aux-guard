@@ -47,22 +47,26 @@ footer{justify-content:center;flex-wrap:wrap;gap:8px 18px;font-size:14px;margin:
     <div class="meta">ESP32-C3 / S3 SuperMini · 4 MB <a href="https://github.com/xufan6/midea-aux-guard/releases/tag/@TAG@">@TAG@</a></div>
     <h1>First install via USB</h1>
     <p>Use desktop Chrome or Edge. Connect your board with a USB data cable and close any serial monitor.</p>
-    <aside><strong>Installation erases the board</strong>, including Wi-Fi and AC credentials. To keep your settings, open the controller’s <strong>Status</strong> page on home Wi-Fi and use <strong>Firmware updates</strong>.</aside>
+    <aside><strong>Web installation erases all flash</strong>, including Wi-Fi, AC credentials and the storage binding. A programmed hardware key survives erasure. Confirm its reuse on AuxSetup only if you recognize it. You must set up Wi-Fi and ACs again. Upgrading from v0.4.0 requires a clean installation. For compatible updates, use <strong>Status → Firmware updates</strong> on home Wi-Fi to keep settings.</aside>
     <esp-web-install-button manifest="./firmware/manifest.json">
       <button slot="activate">Install and erase settings</button>
       <p slot="unsupported">Open this page in desktop Chrome or Edge to use Web Serial.</p>
       <p slot="not-allowed">Use HTTPS or localhost to connect over USB.</p>
     </esp-web-install-button>
     <p>Loading the installer… If it does not load, use the <a href="https://github.com/xufan6/midea-aux-guard/releases/tag/@TAG@">factory image</a>.</p>
+    <details><summary>Manual installation with esptool</summary>
+      <p>On a blank board, write the matching <code>.factory.bin</code> at address 0. A normal <code>write-flash</code> erases only the affected sectors. For a clean reinstall on a used board, run <code>esptool erase-flash</code> on the correct port first. This removes all settings. Use compatible OTA to keep them.</p>
+    </details>
     <h2>Finish setup</h2>
     <ol>
       <li>Select your board’s serial port. The installer detects C3 or S3 and selects the matching image. Confirm installation. Keep USB connected until it finishes.</li>
-      <li>On your phone, join the open <code>AuxSetup</code> hotspot. Visit <code>192.168.4.1</code> and tap <strong>Copy link and connect</strong> after entering your home Wi-Fi password.</li>
-      <li>If the window closes, return to home Wi-Fi and paste the link in your browser. Open <a href="http://midea-aux-guard.local/setup">Meiju setup</a> to add your ACs.</li>
+      <li>Join <code>AuxSetup</code> on your phone and open <code>192.168.4.1</code>. First-time encryption is optional and permanently uses one eFuse key slot. If prompted to reuse a key, confirm only a slot you recognize. Stay on AuxSetup during reuse.</li>
+      <li>Choose home Wi-Fi, enter its password and tap <strong>Connect</strong>. Wait for the board’s IP address.</li>
+      <li>Tap <strong>Copy link and continue</strong>. On home Wi-Fi, open the link, sign in to Meiju, select ACs and save. If the link is lost, open <code>http://midea-aux-guard.local/setup</code>.</li>
     </ol>
   </article>
   <footer>
-    <a href="https://github.com/xufan6/midea-aux-guard#set-up-with-a-phone">Setup guide</a>
+    <a href="https://github.com/xufan6/midea-aux-guard#three-steps-to-get-started">Setup guide</a>
     <a href="https://github.com/xufan6/midea-aux-guard/blob/main/README.zh-CN.md" lang="zh-CN">中文说明</a>
     <a href="./esp-web-tools/LICENSE.txt">ESP Web Tools license</a>
   </footer>

@@ -17,6 +17,8 @@ static void link_changed(void *, esp_event_base_t base, int32_t id, void *data) 
     const auto &lease = static_cast<ip_event_got_ip_t *>(data)->ip_info;
     ::network.connected(lease.ip.addr, lease.netmask.addr);
   } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+    ::network.disconnected(static_cast<wifi_event_sta_disconnected_t *>(data)->reason);
+  } else if (base == IP_EVENT && id == IP_EVENT_STA_LOST_IP) {
     ::network.disconnected();
   }
 }
@@ -51,6 +53,7 @@ void Guard::setup() {
   }
 #endif
   if (esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, link_changed, nullptr) != ESP_OK ||
+      esp_event_handler_register(IP_EVENT, IP_EVENT_STA_LOST_IP, link_changed, nullptr) != ESP_OK ||
       esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, link_changed, nullptr) != ESP_OK) {
     mark_failed(LOG_STR("Cannot monitor Wi-Fi"));
     return;
